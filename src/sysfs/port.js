@@ -1,20 +1,19 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The Sysfs port — the one outbound dependency a hardware adapter may have.
-// Production wires in src/sysfs/gio.js, tests an in-memory fake
-// (test/helpers/fake-sysfs.js). It never throws, and lists in a stable order.
+// The Sysfs port: the one outbound dependency a hardware adapter may have. Its
+// promises never reject, and it lists in a stable order.
 
 /**
  * @typedef {object} SysfsPrimitives  The three operations an adapter must supply.
- * @property {(path: string) => string|null} readText
+ * @property {(path: string) => Promise<string|null>} readText
  *   Whole-file contents, trimmed.  `null` if absent, unreadable, or not UTF-8.
- * @property {(path: string) => string[]} list
+ * @property {(path: string) => Promise<string[]>} list
  *   Entry names directly under `path`.  `[]` if absent or unreadable.
- * @property {(path: string) => string|null} driverOf
+ * @property {(path: string) => Promise<string|null>} driverOf
  *   Basename of the `driver` symlink under a device directory, or `null`.
  *
- * @typedef {SysfsPrimitives & {readInt: (path: string) => number|null}} Sysfs
+ * @typedef {SysfsPrimitives & {readInt: (path: string) => Promise<number|null>}} Sysfs
  *   The port as adapters see it.  `list` is additionally guaranteed to be
  *   sorted in natural order (`cpu2` before `cpu10`).
  */
@@ -23,11 +22,11 @@
  * Parse a sysfs integer. Strict: anything but a bare decimal number is missing
  * data, not a value to guess at.
  *
- * @param {string|null|undefined} text
+ * @param {string|null} text
  * @returns {number|null}
  */
 export function parseInteger(text) {
-    if (typeof text !== 'string') return null;
+    if (text === null) return null;
     const trimmed = text.trim();
     if (!/^[+-]?\d+$/.test(trimmed)) return null;
     const value = Number(trimmed);
@@ -70,7 +69,7 @@ export function makeSysfs({readText, list, driverOf}) {
     return Object.freeze({
         readText,
         driverOf,
-        list: path => [...list(path)].sort(naturalCompare),
-        readInt: path => parseInteger(readText(path)),
+        list: async path => [...await list(path)].sort(naturalCompare),
+        readInt: async path => parseInteger(await readText(path)),
     });
 }

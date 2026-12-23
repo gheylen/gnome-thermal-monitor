@@ -22,7 +22,7 @@
 //
 // The kernel calls the bit behind them THERM_STATUS_PROCHOT, but it is the SDM's
 // Thermal Status, and not the external PROCHOT# pin, which need not be thermal.
-// So this rule never says PROCHOT.  docs/HOW-IT-DECIDES.md has the whole story.
+// So this rule never says PROCHOT.
 //
 // When no counter moved, the verdict falls back to the temperature tier, which
 // never exceeds HIGH.  A CPU without counters (AMD's k10temp) reports an empty

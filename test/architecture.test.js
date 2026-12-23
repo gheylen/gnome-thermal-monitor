@@ -201,7 +201,7 @@ test('extension.js may not define a method called _onDestroy', async () => {
 });
 
 test('any other cleanup method name is fine', async () => {
-    const fine = 'class X { _stopWork() { this.cleanup(); } }\n';
+    const fine = 'class X { stop() { this.cleanup(); } }\n';
     assert.ok(!(await lint('extension.js', fine)).includes('no-restricted-syntax'));
 });
 
@@ -217,4 +217,26 @@ test('a class field or constructor assignment is not refused', async () => {
     // shadow it; refusing them would be noise.
     const field = 'class X { _onDestroy = () => this.cleanup(); }\n';
     assert.ok(!(await lint('extension.js', field)).includes('no-restricted-syntax'));
+});
+
+// ── What the extension promises not to do ──────────────────────────────────
+
+for (const filePath of ['extension.js', 'prefs.js', 'src/sysfs/gio.js']) {
+    for (const [what, source] of Object.entries({
+        'start a subprocess': "Gio.Subprocess.new(['nvidia-smi'], 0);\n",
+        'spawn a command': "GLib.spawn_command_line_async('nvidia-smi');\n",
+        'open a connection': 'export const client = new Gio.SocketClient();\n',
+        'import an HTTP library': importing('gi://Soup'),
+        'read a file synchronously': 'Gio.File.new_for_path(path).load_contents(null);\n',
+        'list a directory synchronously': "file.enumerate_children('standard::name', 0, null);\n",
+    })) {
+        test(`${filePath} may not ${what}`, async () => {
+            assert.ok((await lint(filePath, source)).includes('no-restricted-syntax'));
+        });
+    }
+}
+
+test('an asynchronous read is not refused', async () => {
+    const source = 'export const read = file => file.load_contents_async(null);\n';
+    assert.deepEqual(await lint('src/sysfs/gio.js', source), []);
 });

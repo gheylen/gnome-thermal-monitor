@@ -81,7 +81,7 @@ catching — everything is internally consistent right up until it meets a kerne
 
 ## Rules that are not negotiable
 
-- **Nothing in the read path may throw.** The Sysfs port returns `null` / `[]`,
+- **Nothing in the read path may throw or reject.** The Sysfs port answers `null` / `[]`,
   adapters return readings full of `null`, rules answer `UNKNOWN`. An exception
   here lands in the compositor.
 - **`CONFIRMED` means the hardware itself said so.** Never raise a verdict's

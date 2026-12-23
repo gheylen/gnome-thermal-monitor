@@ -81,9 +81,9 @@ against the working tree rather than the artifact.
 | `src/domain/temperature.js` | Headroom below a trip point, per channel, each against its own, and the verdict that follows from it: the worse of what the hardware says and what the user asked to be told, worded so it names which of the two spoke. The one thermal judgement that belongs to no particular silicon, so the CPU and AMD GPU rules share it rather than each keeping a copy. |
 | `src/domain/monitor.js` | The `Monitor` aggregate. Reads every component, shares the CPU package temperature between rules, picks the worst level, holds the throttle linger, and detects the notification edge. Produces one `Snapshot`. |
 | `src/domain/notifications.js` | Which poll deserves a notification: one per stretch of throttling, and at most one per interval. |
-| `src/domain/discovery.js` | Turns the driver registry into components, tolerating a driver that throws and refusing duplicate ids. |
+| `src/domain/discovery.js` | Turns the driver registry into components, tolerating a driver that fails and refusing duplicate ids. |
 | `src/sysfs/port.js` | The port contract, strict integer parsing, and the natural ordering guarantee. |
-| `src/sysfs/gio.js` | The production port, built on GLib and Gio. Never throws. |
+| `src/sysfs/gio.js` | The production port, built on Gio. Asynchronous, cancellable, and never rejects. |
 | `src/hardware/*.js` | Discovery and reading for one kernel driver. Owns sysfs paths and nothing else. |
 | `src/hardware/hwmon.js` | The hwmon layout the CPU and AMD GPU backends share: find a device by driver name, pair a `tempN_label` with the attributes beside it, convert millidegrees. Knows no chip. |
 | `src/hardware/index.js` | The registry: `DRIVERS` and `CATEGORY_WARNINGS`. |
@@ -96,8 +96,9 @@ against the working tree rather than the artifact.
 
 1. `extension.js`'s timer fires and builds a `Thresholds` from the two GSettings
    integers, or takes `NO_THRESHOLDS` while custom temperatures are off.
-2. `Monitor.poll()` calls `read()` on every component. Each one reaches sysfs
-   through the injected port; a throw is caught and isolated to that component.
+2. `Monitor.read()` calls `read()` on every component at once. Each one reaches
+   sysfs through the injected port, off the shell's thread; a failure is caught and
+   isolated to that component. `Monitor.update()` does the rest, synchronously.
 3. Any component offering a `temperatureC` projection contributes the CPU
    package temperature. The first non-null wins; it becomes
    `context.packageTempC`, together with that same component's
@@ -166,9 +167,34 @@ cycle to break, only a direction to keep straight.
 `temperatureC(reading)` projection, and the Monitor builds the context from it.
 Nothing mutates anything it does not own.
 
-**Nothing in the read path throws.** The port returns `null` and `[]`; the
-adapters return readings full of `null`; the rules answer `UNKNOWN`. The Monitor
-catches anyway, because "must not throw" is a contract and contracts get broken.
+**Nothing in the read path throws or rejects.** The port answers `null` and `[]`;
+the adapters return readings full of `null`; the rules answer `UNKNOWN`. The Monitor
+catches anyway, because contracts get broken.
+
+**Reading is asynchronous, deciding is not.** An attribute can take a lock or wait
+for the hardware, and the shell draws every frame on the thread that would wait with
+it. So `Monitor.read()` is a promise and `Monitor.update()` a plain function: no
+decision can be interrupted halfway. `extension.js` runs one poll at a time, and asks
+its `Gio.Cancellable` before it touches a widget, because a lock screen can disable
+the extension during a read. This costs more processor time than reading in one go,
+about 15 ms per poll instead of 2 on a Core Ultra 7 268V, in slices too short to
+drop a frame.
+
+## Quality requirements
+
+What a change has to preserve, and what fails when it does not.
+
+| Quality | Requirement | Held by |
+|---|---|---|
+| Correct | *Throttled* only when the hardware reported it | `test/domain/`, and `make mutate`, which plants defects that the suite must catch |
+| Responsive | The shell never waits for a sensor | `src/sysfs/gio.js` has no synchronous read; `test/gjs/` cancels reads in flight |
+| Robust | No file content, missing file or failing backend stops the others | `test/backends.test.js`, against hostile contents for every backend |
+| Clean | Disabling at any moment leaves no widget, timer, signal or notification | `make test-shell`, which also disables during a read |
+| Frugal | A sleeping GPU stays asleep, and one poll runs at a time | `test/hardware/`, which lists every file that was read; `make test-shell` |
+| Accessible | Every row is reached by keyboard and announced; large text and right-to-left fit | `make test-shell` |
+| Compatible | GNOME 46 to 51 | ESLint refuses newer built-ins; `make test-shell` on each version before a release |
+| Private | No root, no subprocess, no network, nothing stored but settings | ESLint and `make pack` |
+| Extensible | A new backend is a rule, an adapter and one line | `test/backends.test.js` runs the example in `CONTRIBUTING.md` |
 
 ## Adding hardware support
 

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Hardware registry.  To add a backend, see CONTRIBUTING.md.
+// The hardware registry: a new backend is one more line in DRIVERS.
 
 import IntelCpu from './cpu-intel.js';
 import AmdCpu from './cpu-amd.js';
@@ -11,9 +11,8 @@ import AmdGpu from './gpu-amd.js';
 import IntelNpu from './npu-intel.js';
 
 /**
- * Tried in order.  Several drivers in one category may coexist — a machine with
- * both an xe and an i915 device shows both.  The CPU drivers are mutually
- * exclusive in practice: each matches only its own vendor's hwmon `name`.
+ * In the order of the popup. Several drivers in one category may find hardware: a
+ * machine with both an xe and an i915 device shows both.
  *
  * @type {readonly import('../domain/discovery.js').Driver[]}
  */

@@ -12,7 +12,7 @@
 // So the cases live here, written against a tree both can build, and both are
 // held to them: `test/sysfs/contract.test.js` runs them against
 // `fakeSysfs` under Node, and `test/gjs/sysfs-gio.gjs.js` materialises the same
-// tree on disk and runs them against `gioSysfs`.
+// tree on disk and runs them against `createSysfs()`.
 //
 // Anything a case cannot express in both — a file that is not valid UTF-8, for
 // instance, which an in-memory map of strings cannot hold — stays in the GJS
@@ -99,7 +99,7 @@ export function contractCases(root) {
         },
         {
             name: 'list does not descend',
-            run: sysfs => sysfs.list(at('.')).includes('cpu1'),
+            run: async sysfs => (await sysfs.list(at('.'))).includes('cpu1'),
             expected: false,
         },
 

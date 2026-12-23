@@ -17,6 +17,7 @@
 // reports the verdicts the panel would show, from the hardware in front of you.
 // It is the shortest path to a bug report someone can act on.
 
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import {Confidence} from '../../src/domain/confidence.js';
@@ -27,7 +28,8 @@ import {CATEGORY_WARNINGS, DRIVERS} from '../../src/hardware/index.js';
 import {
     componentRow, panelAccessibleName, panelLabel, sectionTitle, throttleNotification,
 } from '../../src/presentation.js';
-import {gioSysfs} from '../../src/sysfs/gio.js';
+import {createSysfs} from '../../src/sysfs/gio.js';
+import {poll} from '../helpers/poll.js';
 import {announce, check, equal, finish} from './harness.js';
 
 announce('smoke');
@@ -39,7 +41,8 @@ const LEVELS = new Set(Object.values(Confidence));
 const warnings = [];
 let discovery = null;
 try {
-    discovery = discoverComponents(DRIVERS, gioSysfs, message => warnings.push(message));
+    discovery = await discoverComponents(
+        DRIVERS, createSysfs(new Gio.Cancellable()), message => warnings.push(message));
 } catch (error) {
     check('discovery does not throw on real hardware', false, String(error));
 }
@@ -64,22 +67,27 @@ if (discovery !== null) {
 
     // ── A poll, end to end ─────────────────────────────────────────────────
 
-    const monitor = new Monitor(components, {now: () => 0});
+    const failures = [];
+    const monitor = new Monitor(components, {
+        now: () => 0,
+        onError: (id, error) => failures.push(`${id}: ${error}`),
+    });
     const thresholds = NO_THRESHOLDS; // the default settings
 
     let snapshot = null;
     try {
-        monitor.poll(thresholds);   // prime the delta window
+        await poll(monitor, thresholds);   // prime the delta window
         // The counters are read as deltas, so two polls with no time between
         // them could never see one move.
         GLib.usleep(2_000_000);
-        snapshot = monitor.poll(thresholds);
+        snapshot = await poll(monitor, thresholds);
     } catch (error) {
         check('a poll does not throw', false, String(error));
     }
 
     if (snapshot !== null) {
         check('a poll does not throw', true);
+        equal('and no component failed', failures.join(', '), '');
         check('the snapshot level is part of the vocabulary', LEVELS.has(snapshot.level),
             String(snapshot.level));
         check('the panel label renders', panelLabel(snapshot).length > 0);

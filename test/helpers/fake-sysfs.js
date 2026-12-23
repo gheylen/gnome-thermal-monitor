@@ -42,12 +42,13 @@ export function fakeSysfs({files = {}, links = {}, unreadable = [], onRead} = {}
     const blocked = new Set(unreadable);
     const paths = [...Object.keys(files), ...Object.keys(links)];
 
-    const readText = path => {
+    // Asynchronous like the real port, so that a forgotten `await` fails here too.
+    const readText = async path => {
         onRead?.(path);
         return !blocked.has(path) && Object.hasOwn(files, path) ? files[path].trim() : null;
     };
 
-    const list = path => {
+    const list = async path => {
         const prefix = `${path}/`;
         const names = new Set();
         for (const candidate of paths) {
@@ -57,7 +58,7 @@ export function fakeSysfs({files = {}, links = {}, unreadable = [], onRead} = {}
         return [...names];
     };
 
-    const driverOf = devicePath => {
+    const driverOf = async devicePath => {
         const target = links[`${devicePath}/driver`];
         return target ? target.split('/').pop() || null : null;
     };

@@ -58,21 +58,6 @@ sections distinguished only by a kernel index. The mapping is knowable in
 practice — gt0 is render, gt1 is media — but it is a convention, not something
 the driver states, and this project does not present a guess as a fact.
 
-## Every sysfs read is synchronous, on the compositor thread
-`src/sysfs/gio.js` uses `file_get_contents`, `enumerate_children` and `query_info`
-synchronously, so a `show` handler that takes a mutex or resumes a device does
-so with GNOME Shell's main loop blocked behind it. Nothing read today is known
-to be slow — the adapters were audited attribute by attribute for exactly this —
-but the property is a standing constraint on every future backend rather than
-something the port guarantees.
-
-Gio's `*_async` variants would remove the constraint, at the cost of making
-`read()` return a promise and therefore `Monitor.poll()` asynchronous, which
-reaches the linger, the notification edge and the settings-change path. That is
-a large change to make against a hypothetical. The cheaper half — a per-poll
-budget, or refusing to read an attribute a backend has declared expensive — is
-worth considering first if a slow attribute ever turns up.
-
 ## Polling continues while the session is idle but unlocked
 The timer runs at the configured interval for as long as the extension is
 enabled, so an unattended-but-unlocked laptop keeps reading sysfs every few
@@ -185,15 +170,6 @@ after the deadline it answers differently, and the second call clears the field.
 That is the truth about the clock rather than a side effect of the call, but it
 is a real weakening of the method's contract and is written down here rather
 than left for the next reader to find in a diff.
-
-## The Sysfs port is a module-scope constant
-`src/sysfs/gio.js` exports `gioSysfs` rather than a factory called from
-`enable()`. The extension review guidelines forbid creating objects during
-initialisation but explicitly permit "static data structures and instances of
-built-in JavaScript objects" — this is a frozen record of four plain functions
-holding no GObject and no resources, so it qualifies. A factory would be more
-symmetrical with the composition root in `extension.js`; it would also be
-ceremony for no gain.
 
 ## GPU idle detection matches the C6 substring, not an exact state list
 `src/hardware/gpu-xe.js` treats any `gtidle/idle_status` containing `c6` as

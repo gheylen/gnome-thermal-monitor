@@ -27,34 +27,34 @@ const HZ_PER_MHZ = 1_000_000;
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string} device
- * @returns {{label: string|null, channel: string}[]}
+ * @returns {Promise<{label: string|null, channel: string}[]>}
  */
-function findChannels(sysfs, device) {
-    const files = new Set(sysfs.list(device).map(file => `${device}/${file}`));
-    return temperatureChannels(sysfs, device)
+async function findChannels(sysfs, device) {
+    const files = new Set((await sysfs.list(device)).map(file => `${device}/${file}`));
+    return (await temperatureChannels(sysfs, device))
         .filter(({channel}) => files.has(`${channel}_input`));
 }
 
 /**
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {{device: string, channels: {label: string|null, channel: string}[]}} card
- * @returns {import('../domain/gpu-temperature.js').GpuTemperatureReading}
+ * @returns {Promise<import('../domain/gpu-temperature.js').GpuTemperatureReading>}
  */
-function read(sysfs, {device, channels}) {
+async function read(sysfs, {device, channels}) {
     // Reading a temperature resumes the card before Linux 6.13 and fails after.
-    if (isSuspended(sysfs, `${device}/device`))
+    if (await isSuspended(sysfs, `${device}/device`))
         return {idle: true, sensors: [], currentMhz: null};
 
-    const hertz = sysfs.readInt(`${device}/freq1_input`);
+    const hertz = await sysfs.readInt(`${device}/freq1_input`);
 
     return {
         idle: false,
-        sensors: channels.map(({label, channel}) => ({
+        sensors: await Promise.all(channels.map(async ({label, channel}) => ({
             label,
-            tempC: degreesAt(sysfs, `${channel}_input`),
-            throttlePointC: degreesAt(sysfs, `${channel}_crit`),
+            tempC: await degreesAt(sysfs, `${channel}_input`),
+            throttlePointC: await degreesAt(sysfs, `${channel}_crit`),
             targetC: null, // amdgpu publishes no equivalent of ttarget.
-        })),
+        }))),
         // `null > 0` is false, so an absent attribute stays absent.
         currentMhz: hertz > 0 ? Math.round(hertz / HZ_PER_MHZ) : null,
     };
@@ -65,10 +65,10 @@ export default {
     name: 'AMD GPU',
     category: 'gpu',
 
-    discover(sysfs) {
+    async discover(sysfs) {
         const cards = [];
-        for (const device of devicesNamed(sysfs, DRIVER)) {
-            const channels = findChannels(sysfs, device);
+        for (const device of await devicesNamed(sysfs, DRIVER)) {
+            const channels = await findChannels(sysfs, device);
             if (channels.length > 0) cards.push({device, channels});
         }
 

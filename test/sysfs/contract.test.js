@@ -21,7 +21,7 @@ const prefix = entries =>
 const sysfs = fakeSysfs({files: prefix(FILES), links: prefix(LINKS)});
 
 for (const {name, run, expected} of contractCases(ROOT))
-    test(`fake: ${name}`, () => assert.deepEqual(run(sysfs), expected));
+    test(`fake: ${name}`, async () => assert.deepEqual(await run(sysfs), expected));
 
 // A fixture describes bytes on a disk. A number in one must
 // be refused by path, not surface as `.trim is not a function` in an adapter.

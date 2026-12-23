@@ -10,7 +10,7 @@
 /**
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string} device  Device directory.
- * @returns {boolean} false where the kernel does not say.
+ * @returns {Promise<boolean>} false where the kernel does not say.
  */
-export const isSuspended = (sysfs, device) =>
-    ['suspended', 'suspending'].includes(sysfs.readText(`${device}/power/runtime_status`));
+export const isSuspended = async (sysfs, device) =>
+    ['suspended', 'suspending'].includes(await sysfs.readText(`${device}/power/runtime_status`));

@@ -7,11 +7,11 @@ import {test} from 'node:test';
 import {isSuspended} from '../../src/hardware/runtime-pm.js';
 import {fakeSysfs} from '../helpers/fake-sysfs.js';
 
-test('a device is asleep only when the kernel says so', () => {
+test('a device is asleep only when the kernel says so', async () => {
     const states = {suspended: true, suspending: true, active: false, resuming: false,
         unsupported: false};
     for (const [status, expected] of Object.entries(states))
-        assert.equal(isSuspended(
+        assert.equal(await isSuspended(
             fakeSysfs({files: {'/dev0/power/runtime_status': status}}), '/dev0'), expected, status);
-    assert.equal(isSuspended(fakeSysfs(), '/dev0'), false);
+    assert.equal(await isSuspended(fakeSysfs(), '/dev0'), false);
 });

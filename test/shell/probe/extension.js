@@ -104,10 +104,10 @@ function snapshotOf(state, over = {}) {
 /** A second indicator over an invented machine, built from the real class. */
 function stage(components) {
     const real = button();
-    const monitor = {components, poll: () => null, reassess: () => null};
-    const actor = new real.constructor(real._settings, monitor,
+    const actor = new real.constructor(real._settings,
         {thermometer: real._thermometer, openPreferences: () => {}});
     Main.panel.addToStatusArea('ttm-stage', actor);
+    actor.watch({components, reassess: () => null});
     return actor;
 }
 
@@ -121,7 +121,7 @@ async function run() {
     // ── The shipped extension, on whatever hardware this is ────────────────
 
     const extension = Main.extensionManager.lookup(UUID);
-    await until(() => button());
+    await until(() => button()?._label.text);
     check('the extension is active', extension?.state === ACTIVE,
         `state ${extension?.state} ${extension?.error ?? ''}`);
     if (!button()) return;
@@ -273,6 +273,26 @@ async function run() {
     check('and its notifications', ourSources().length === 0);
     Main.extensionManager.enableExtension(UUID);
     check('it can be enabled again', await until(() => button()?._label.text));
+
+    // The hardware is read asynchronously, so a lock screen can come at any moment.
+    const slots = () => Main.panel._rightBox.get_children().length;
+    const {stateObj} = extension;
+    const before = slots();
+    for (const wait of [null, 0, 1, 2, 5, 10, 20, 40]) {
+        stateObj.disable();
+        stateObj.enable();
+        if (wait !== null) await sleep(wait);
+    }
+    check('its slot stays hidden until there is something to show', !button().container.visible
+        || button()._label.text !== '');
+    check('switching off during a read leaves one indicator, and it works',
+        await until(() => button()?._label.text) && slots() === before, `${slots()} slots, was ${before}`);
+    const polled = button()._monitor;
+    let reads = 0;
+    const {read} = polled;
+    polled.read = () => { reads++; return read.call(polled); };
+    await Promise.all([button()._refresh(), button()._refresh(), button()._refresh()]);
+    check('polls do not overlap', reads === 1, `${reads} reads`);
     await sleep(400); // let it be laid out before the shell exits
 }
 

@@ -40,15 +40,15 @@ const machine = (files, {driverName = 'xe', runtimeStatus = 'active'} = {}) => f
     links: {[`${DEVICE}/driver`]: `../../../bus/pci/drivers/${driverName}`},
 });
 
-test('no xe device means no components', () => {
-    assert.deepEqual(driver.discover(fakeSysfs()), []);
+test('no xe device means no components', async () => {
+    assert.deepEqual(await driver.discover(fakeSysfs()), []);
     assert.deepEqual(
-        driver.discover(machine(gt(`${DEVICE}/tile0/gt0`), {driverName: 'i915'})), [],
+        await driver.discover(machine(gt(`${DEVICE}/tile0/gt0`), {driverName: 'i915'})), [],
         'a device bound to another driver is not ours');
 });
 
-test('each GT becomes its own component, named after its engine role', () => {
-    const components = driver.discover(machine({
+test('each GT becomes its own component, named after its engine role', async () => {
+    const components = await driver.discover(machine({
         ...gt(`${DEVICE}/tile0/gt0`, {role: 'gt0-rc'}),
         ...gt(`${DEVICE}/tile0/gt1`, {role: 'gt1-mc'}),
     }));
@@ -58,25 +58,25 @@ test('each GT becomes its own component, named after its engine role', () => {
     ]);
 });
 
-test('an unrecognised engine role is passed through rather than invented', () => {
-    const [component] = driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {role: 'gt0-xx'})));
+test('an unrecognised engine role is passed through rather than invented', async () => {
+    const [component] = await driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {role: 'gt0-xx'})));
     assert.equal(component.title, 'GPU — gt0-xx');
 });
 
-test('a missing role node falls back to the GT directory name', () => {
+test('a missing role node falls back to the GT directory name', async () => {
     const files = gt(`${DEVICE}/tile0/gt3`);
     delete files[`${DEVICE}/tile0/gt3/gtidle/name`];
-    assert.equal(driver.discover(machine(files))[0].title, 'GPU — gt3');
+    assert.equal((await driver.discover(machine(files)))[0].title, 'GPU — gt3');
 });
 
-test('a GT with no RP0 has no yardstick and is skipped', () => {
+test('a GT with no RP0 has no yardstick and is skipped', async () => {
     const files = gt(`${DEVICE}/tile0/gt0`);
     delete files[`${DEVICE}/tile0/gt0/freq0/rp0_freq`];
-    assert.deepEqual(driver.discover(machine(files)), []);
+    assert.deepEqual(await driver.discover(machine(files)), []);
 });
 
-test('GTs across multiple tiles are all found, in natural order', () => {
-    const components = driver.discover(machine({
+test('GTs across multiple tiles are all found, in natural order', async () => {
+    const components = await driver.discover(machine({
         ...gt(`${DEVICE}/tile0/gt0`, {role: 'a'}),
         ...gt(`${DEVICE}/tile1/gt0`, {role: 'b'}),
         ...gt(`${DEVICE}/tile10/gt0`, {role: 'c'}),
@@ -85,11 +85,11 @@ test('GTs across multiple tiles are all found, in natural order', () => {
         ['GPU — a', 'GPU — b', 'GPU — c']);
 });
 
-test('a reading carries the frequency shape and the throttle registers', () => {
-    const [component] = driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {
+test('a reading carries the frequency shape and the throttle registers', async () => {
+    const [component] = await driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {
         act: 1200, max: 1600, rp0: 2100, status: 1, thermal: 1, prochot: 0,
     })));
-    assert.deepEqual(component.read(), {
+    assert.deepEqual(await component.read(), {
         currentMhz: 1200, maxMhz: 1600, rp0Mhz: 2100, idle: false,
         throttled: 1, thermalReason: 'thermal', prochot: 0,
     });
@@ -98,12 +98,12 @@ test('a reading carries the frequency shape and the throttle registers', () => {
 // `act_freq` is what PCODE granted and `cur_freq` what was asked for. A GPU held
 // back by its firmware is where they differ, so showing the request would report
 // full speed on exactly the machine this extension exists for.
-test('the clock reported is the one granted, not the one requested', () => {
-    const read = over =>
-        driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, over)))[0].read().currentMhz;
-    assert.equal(read({act: 800, cur: 2000}), 800);
-    assert.equal(read({act: 0, cur: 750}), 0, 'a parked GT runs at nothing');
-    assert.equal(read({act: 'garbage', cur: 1500}), 1500, 'the request stands in');
+test('the clock reported is the one granted, not the one requested', async () => {
+    const read = async over =>
+        (await (await driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, over))))[0].read()).currentMhz;
+    assert.equal(await read({act: 800, cur: 2000}), 800);
+    assert.equal(await read({act: 0, cur: 750}), 0, 'a parked GT runs at nothing');
+    assert.equal(await read({act: 'garbage', cur: 1500}), 1500, 'the request stands in');
 });
 
 // `xe_gt_throttle.c` picks the attribute group per platform: `cri_throttle_attrs`
@@ -111,56 +111,56 @@ test('the clock reported is the one granted, not the one requested', () => {
 // at all, offering `reason_soc_thermal`, `reason_soc_avg_thermal`,
 // `reason_mem_thermal` and `reason_vr_thermal` instead. Reading the whole table
 // is what lets one adapter answer on both without parsing the `reasons` string.
-test('a platform without reason_thermal still reports the limit it does publish', () => {
-    const [component] = driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {
+test('a platform without reason_thermal still reports the limit it does publish', async () => {
+    const [component] = await driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {
         reasons: {
             status: 1, reason_pl1: 1, reason_prochot: 0, reason_ratl: 0,
             reason_soc_thermal: 1, reason_soc_avg_thermal: 0,
             reason_mem_thermal: 0, reason_vr_thermal: 0, reason_iccmax: 0,
         },
     })));
-    assert.equal(component.read().thermalReason, 'SoC thermal');
+    assert.equal((await component.read()).thermalReason, 'SoC thermal');
 });
 
-test('the running-average thermal limit is a thermal reason, and PL1 is not', () => {
-    const reasonFor = reasons =>
-        driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {reasons})))[0].read().thermalReason;
+test('the running-average thermal limit is a thermal reason, and PL1 is not', async () => {
+    const reasonFor = async reasons =>
+        (await (await driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {reasons}))))[0].read()).thermalReason;
 
-    assert.equal(reasonFor({status: 1, reason_ratl: 1}), 'thermal (running average limit)');
-    assert.equal(reasonFor({status: 1, reason_vr_thermalert: 1}),
+    assert.equal(await reasonFor({status: 1, reason_ratl: 1}), 'thermal (running average limit)');
+    assert.equal(await reasonFor({status: 1, reason_vr_thermalert: 1}),
         'voltage regulator thermal alert');
-    assert.equal(reasonFor({status: 1, reason_pl1: 1, reason_pl2: 1, reason_vr_tdc: 1}), null,
+    assert.equal(await reasonFor({status: 1, reason_pl1: 1, reason_pl2: 1, reason_vr_tdc: 1}), null,
         'power and current limits are not heat');
 });
 
-test('a parked engine is detected from its render/media C6 state', () => {
+test('a parked engine is detected from its render/media C6 state', async () => {
     for (const idle of ['gt-c6', 'GT-C6'])
-        assert.equal(driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {idle, act: 300})))[0]
-            .read().idle, true, `for ${idle}`);
+        assert.equal((await (await driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {idle, act: 300}))))[0]
+            .read()).idle, true, `for ${idle}`);
 });
 
-test('an active C0 state is not idle', () => {
-    assert.equal(driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {idle: 'gt-c0'})))[0]
-        .read().idle, false);
+test('an active C0 state is not idle', async () => {
+    assert.equal((await (await driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {idle: 'gt-c0'}))))[0]
+        .read()).idle, false);
 });
 
-test('an actual frequency of zero means parked even without an idle node', () => {
+test('an actual frequency of zero means parked even without an idle node', async () => {
     const files = gt(`${DEVICE}/tile0/gt0`, {act: 0});
     delete files[`${DEVICE}/tile0/gt0/gtidle/idle_status`];
-    assert.equal(driver.discover(machine(files))[0].read().idle, true);
+    assert.equal((await (await driver.discover(machine(files)))[0].read()).idle, true);
 });
 
-test('an unreadable idle node with a running clock is not idle', () => {
+test('an unreadable idle node with a running clock is not idle', async () => {
     const files = gt(`${DEVICE}/tile0/gt0`, {act: 900});
     delete files[`${DEVICE}/tile0/gt0/gtidle/idle_status`];
-    assert.equal(driver.discover(machine(files))[0].read().idle, false);
+    assert.equal((await (await driver.discover(machine(files)))[0].read()).idle, false);
 });
 
-test('absent throttle registers read as null rather than as zero', () => {
+test('absent throttle registers read as null rather than as zero', async () => {
     const files = gt(`${DEVICE}/tile0/gt0`);
     for (const node of ['status', 'reason_thermal', 'reason_prochot'])
         delete files[`${DEVICE}/tile0/gt0/freq0/throttle/${node}`];
-    const reading = driver.discover(machine(files))[0].read();
+    const reading = await (await driver.discover(machine(files)))[0].read();
     assert.deepEqual([reading.throttled, reading.thermalReason, reading.prochot], [null, null, null]);
 });
 
@@ -169,9 +169,9 @@ test('absent throttle registers read as null rather than as zero', () => {
 // Every frequency attribute xe publishes is behind `guard(xe_pm_runtime)`, which
 // resumes unconditionally, so the wake happened at the first read of the poll.
 // The test below is the one that keeps the GPU asleep.
-test('a parked GT does not have its throttle registers read', () => {
+test('a parked GT does not have its throttle registers read', async () => {
     const files = gt(`${DEVICE}/tile0/gt0`, {act: 0, status: 1, thermal: 1, prochot: 1});
-    const reading = driver.discover(machine(files))[0].read();
+    const reading = await (await driver.discover(machine(files)))[0].read();
     assert.equal(reading.idle, true);
     assert.deepEqual([reading.throttled, reading.thermalReason, reading.prochot], [null, null, null]);
 });
@@ -182,7 +182,7 @@ test('a parked GT does not have its throttle registers read', () => {
 // suspended GPU, and with an autosuspend delay of 1000 ms a short poll interval
 // would stop it ever suspending. `power/runtime_status` belongs to the driver
 // model, not to xe: `rpm_status_show()` formats a field and returns.
-test('a runtime-suspended device is read without touching one guarded attribute', () => {
+test('a runtime-suspended device is read without touching one guarded attribute', async () => {
     const read = [];
     const files = {
         ...powered(DEVICE, 'suspended'),
@@ -192,7 +192,7 @@ test('a runtime-suspended device is read without touching one guarded attribute'
         files,
         links: {[`${DEVICE}/driver`]: '../../../bus/pci/drivers/xe'},
     });
-    const component = driver.discover(sysfs)[0];
+    const component = (await driver.discover(sysfs))[0];
 
     // Only the read path is under test; discovery necessarily walks the device.
     const watched = fakeSysfs({
@@ -200,7 +200,7 @@ test('a runtime-suspended device is read without touching one guarded attribute'
         links: {[`${DEVICE}/driver`]: '../../../bus/pci/drivers/xe'},
         onRead: path => read.push(path),
     });
-    const reading = driver.discover(watched)[0].read();
+    const reading = await (await driver.discover(watched))[0].read();
 
     assert.equal(component.title, 'GPU — Render');
     assert.deepEqual(
@@ -216,29 +216,29 @@ test('a runtime-suspended device is read without touching one guarded attribute'
     assert.deepEqual(touched, [], `these reads would have woken the GPU: ${touched}`);
 });
 
-test('a device the PM core calls active is read normally', () => {
-    const reading = driver.discover(
-        machine(gt(`${DEVICE}/tile0/gt0`, {cur: 1500}), {runtimeStatus: 'active'}))[0].read();
+test('a device the PM core calls active is read normally', async () => {
+    const reading = await (await driver.discover(
+        machine(gt(`${DEVICE}/tile0/gt0`, {cur: 1500}), {runtimeStatus: 'active'})))[0].read();
     assert.equal(reading.idle, false);
     assert.equal(reading.currentMhz, 1500);
 });
 
-test('an absent runtime_status is not read as suspended', () => {
+test('an absent runtime_status is not read as suspended', async () => {
     // A kernel built without runtime PM publishes no such file, and there is
     // then no suspend to avoid. Falling back to the xe attributes is right;
     // treating a missing file as "suspended" would report a busy GPU as idle.
     const files = gt(`${DEVICE}/tile0/gt0`, {cur: 1500});
-    const reading = driver.discover(fakeSysfs({
+    const reading = await (await driver.discover(fakeSysfs({
         files,
         links: {[`${DEVICE}/driver`]: '../../../bus/pci/drivers/xe'},
-    }))[0].read();
+    })))[0].read();
     assert.equal(reading.idle, false);
     assert.equal(reading.currentMhz, 1500);
 });
 
-test('two xe devices produce distinct component ids', () => {
+test('two xe devices produce distinct component ids', async () => {
     const second = '/sys/bus/pci/devices/0000:03:00.0';
-    const components = driver.discover(fakeSysfs({
+    const components = await driver.discover(fakeSysfs({
         files: {...gt(`${DEVICE}/tile0/gt0`), ...gt(`${second}/tile0/gt0`)},
         links: {
             [`${DEVICE}/driver`]: '/bus/pci/drivers/xe',
@@ -248,14 +248,14 @@ test('two xe devices produce distinct component ids', () => {
     assert.deepEqual(components.map(c => c.id), ['gpu:xe:0', 'gpu:xe:1']);
 });
 
-test('a GT whose RP0 is unreadable or zero is not discovered', () => {
+test('a GT whose RP0 is unreadable or zero is not discovered', async () => {
     // Discovery must apply the same bar as the rule: otherwise the GT is kept,
     // reports "no data" forever, and suppresses the missing-GPU warning by
     // looking like a successful find.
     for (const rp0 of ['0', 'unknown', '']) {
         const files = gt(`${DEVICE}/tile0/gt0`);
         files[`${DEVICE}/tile0/gt0/freq0/rp0_freq`] = rp0;
-        assert.deepEqual(driver.discover(machine(files)), [], `for RP0 ${JSON.stringify(rp0)}`);
+        assert.deepEqual(await driver.discover(machine(files)), [], `for RP0 ${JSON.stringify(rp0)}`);
     }
 });
 
@@ -265,7 +265,7 @@ test('a GT whose RP0 is unreadable or zero is not discovered', () => {
 // bit is 0. Each reason attribute is another MMIO read behind its own
 // `guard(xe_pm_runtime)`, so on a nominal machine that is seven per GT per poll
 // for a question already answered.
-test('a GT reporting no limit does not have its reason registers read', () => {
+test('a GT reporting no limit does not have its reason registers read', async () => {
     const read = [];
     const files = gt(`${DEVICE}/tile0/gt0`, {reasons: {status: 0}});
     const sysfs = fakeSysfs({
@@ -273,9 +273,9 @@ test('a GT reporting no limit does not have its reason registers read', () => {
         links: {[`${DEVICE}/driver`]: '../../../bus/pci/drivers/xe'},
         onRead: path => read.push(path),
     });
-    const component = driver.discover(sysfs)[0];
+    const component = (await driver.discover(sysfs))[0];
     read.length = 0;
-    const reading = component.read();
+    const reading = await component.read();
 
     assert.deepEqual([reading.throttled, reading.thermalReason, reading.prochot],
         [0, null, null], 'null, because they were never read');
@@ -284,14 +284,14 @@ test('a GT reporting no limit does not have its reason registers read', () => {
         'and nothing else in that register is');
 });
 
-test('a GT that is limited has every reason read, so the cause can be named', () => {
+test('a GT that is limited has every reason read, so the cause can be named', async () => {
     const read = [];
     const sysfs = fakeSysfs({
         files: {...powered(), ...gt(`${DEVICE}/tile0/gt0`, {reasons: {status: 1}})},
         links: {[`${DEVICE}/driver`]: '../../../bus/pci/drivers/xe'},
         onRead: path => read.push(path),
     });
-    driver.discover(sysfs)[0].read();
+    await (await driver.discover(sysfs))[0].read();
     for (const name of ['thermal', 'ratl', 'vr_thermalert', 'soc_thermal', 'prochot'])
         assert.ok(read.some(path => path.endsWith(`/throttle/reason_${name}`)), name);
 });

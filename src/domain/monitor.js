@@ -33,7 +33,7 @@ export const LINGER_MS = 30_000;
  * @typedef {object} Component        A discovered piece of hardware.
  * @property {string} id              Unique across all components.
  * @property {string} title           Section heading in the popup.
- * @property {() => object|null} read
+ * @property {() => Promise<object|null>} read
  * @property {(reading: object|null, previous: object|null|undefined, context: Context) => Verdict} assess
  * @property {(reading: object|null) => number|null} [temperatureC]
  *   Optional projection.  A component that measures the CPU package offers it
@@ -53,7 +53,7 @@ export const LINGER_MS = 30_000;
  *   throttling, so a verdict below that level cannot supply one even if it
  *   carries the field — and during a linger, when nothing is currently
  *   throttling, there is no count to show.
- * @property {boolean} throttleStarted   True only on the poll that enters CONFIRMED.
+ * @property {boolean} throttleStarted   True only on the update that enters CONFIRMED.
  * @property {number|null} lingerUntilMs Clock time the linger expires, or null.
  * @property {({id: string, title: string} & Verdict)[]} components
  */
@@ -63,15 +63,6 @@ const RULE_FAILED = Object.freeze({
     summary: 'No data',
     detail: 'Assessment failed',
 });
-
-/**
- * Both strings are checked too: the popup draws them, and would show "undefined".
- */
-const isVerdict = value =>
-    value !== null && typeof value === 'object'
-    && typeof value.level === 'string'
-    && typeof value.summary === 'string'
-    && typeof value.detail === 'string';
 
 export class Monitor {
     #components;
@@ -90,11 +81,9 @@ export class Monitor {
      * @param {object} options
      * @param {() => number} options.now  Millisecond clock, monotonic.
      * @param {number} [options.lingerMs]
-     * @param {(id: string, error: unknown) => void} [options.onError]
+     * @param {(id: string, error: unknown) => void} options.onError
      */
-    constructor(components, {now, lingerMs = LINGER_MS, onError} = {}) {
-        if (typeof now !== 'function')
-            throw new TypeError('Monitor requires a monotonic clock: {now: () => number}');
+    constructor(components, {now, lingerMs = LINGER_MS, onError}) {
         this.#components = Object.freeze([...components]);
         this.#now = now;
         /** How long a confirmed throttle is held. A change applies at once. */
@@ -108,16 +97,33 @@ export class Monitor {
     }
 
     /**
-     * Read every component once and derive the panel state.
+     * Read every component. Nothing here changes until the readings are handed to
+     * `update()`, so a caller may drop them.
      *
+     * @returns {Promise<(object|null)[]>} In the order of `components`.
+     */
+    read() {
+        return Promise.all(this.#components.map(async component => {
+            try {
+                return await component.read();
+            } catch (error) {
+                this.#onError(component.id, error);
+                return null;
+            }
+        }));
+    }
+
+    /**
+     * Derive the panel state from new readings.
+     *
+     * @param {(object|null)[]} readings  From `read()`.
      * @param {import('./thresholds.js').Thresholds} thresholds
      * @returns {Snapshot}
      */
-    poll(thresholds) {
-        const readings = this.#components.map(component => this.#read(component));
+    update(readings, thresholds) {
         const previous = this.#previous;
 
-        // Every rule sees the previous poll, not the one just stored.
+        // Every rule sees the previous readings, not the ones just stored.
         this.#previous = new Map(this.#components.map((component, i) =>
             [component.id, readings[i]]));
         this.#lastPoll = {readings, previous};
@@ -133,21 +139,20 @@ export class Monitor {
     }
 
     /**
-     * Re-answer the last poll against different thresholds. A settings write
+     * Re-answer the last update against different thresholds. A settings write
      * arrives on every step of a spin button, and must neither read sysfs again
      * nor send a notification.
      *
-     * Errors are not reported here. One that only the new thresholds cause is
-     * reported by the next poll.
+     * Errors are not reported here: the next update reports them.
      *
      * @param {import('./thresholds.js').Thresholds} thresholds
-     * @returns {Snapshot|null} null before the first poll.
+     * @returns {Snapshot|null} null before the first update.
      */
     reassess(thresholds) {
         if (this.#lastPoll === null) return null;
         const {readings, previous} = this.#lastPoll;
 
-        const assessed = this.#assessAll(readings, previous, thresholds, undefined);
+        const assessed = this.#assessAll(readings, previous, thresholds, () => {});
         return this.#snapshot(assessed, this.#level(assessed.worst), false);
     }
 
@@ -157,12 +162,12 @@ export class Monitor {
      * @param {(object|null)[]} readings
      * @param {Map<string, object|null>} previous
      * @param {import('./thresholds.js').Thresholds} thresholds
-     * @param {((id: string, error: unknown) => void)|undefined} report
+     * @param {(id: string, error: unknown) => void} report
      * @returns {{verdicts: Verdict[], packageTempC: number|null,
      *            worst: import('./confidence.js').Level}}
      */
     #assessAll(readings, previous, thresholds, report) {
-        const context = {...this.#packageThermal(readings, report), thresholds};
+        const context = {...this.#packageThermal(readings), thresholds};
         const verdicts = this.#components.map((component, i) =>
             this.#assess(component, readings[i], previous.get(component.id), context, report));
 
@@ -174,7 +179,7 @@ export class Monitor {
     }
 
     /**
-     * Only a poll does this: a reassessment must not move time along.
+     * Only an update does this: a reassessment must not move time along.
      *
      * @param {import('./confidence.js').Level} worst
      */
@@ -184,7 +189,7 @@ export class Monitor {
 
     /**
      * The linger deadline, or null once it has passed. Decided when read, because
-     * a reassessment can run after the window closed and before the next poll.
+     * a reassessment can run after the window closed and before the next update.
      *
      * @returns {number|null}
      */
@@ -228,51 +233,30 @@ export class Monitor {
         };
     }
 
-    #read(component) {
-        try {
-            return component.read() ?? null;
-        } catch (error) {
-            this.#onError?.(component.id, error);
-            return null;
-        }
-    }
-
     #assess(component, reading, previousReading, context, report) {
-        let verdict;
         try {
-            verdict = component.assess(reading, previousReading, context);
+            return component.assess(reading, previousReading, context);
         } catch (error) {
-            report?.(component.id, error);
+            report(component.id, error);
             return RULE_FAILED;
         }
-        if (isVerdict(verdict)) return verdict;
-        report?.(component.id, new TypeError(`assess() returned ${typeof verdict}`));
-        return RULE_FAILED;
     }
 
     /**
      * The shared CPU package temperature and its trip point, both from one
-     * sensor: two channels would give a headroom that describes no hardware. If
-     * either projection throws, the search moves on.
+     * sensor: two channels would give a headroom that describes no hardware.
      *
      * @param {(object|null)[]} readings
-     * @param {((id: string, error: unknown) => void)|undefined} report
      * @returns {{packageTempC: number|null, packageThrottlePointC: number|null}}
      */
-    #packageThermal(readings, report) {
+    #packageThermal(readings) {
         for (const [i, component] of this.#components.entries()) {
-            if (!component.temperatureC) continue;
-            try {
-                const tempC = component.temperatureC(readings[i]);
-                if (tempC === null || tempC === undefined) continue;
-                return {
-                    packageTempC: tempC,
-                    packageThrottlePointC:
-                        component.throttlePointC?.(readings[i]) ?? null,
-                };
-            } catch (error) {
-                report?.(component.id, error);
-            }
+            const packageTempC = component.temperatureC?.(readings[i]) ?? null;
+            if (packageTempC === null) continue;
+            return {
+                packageTempC,
+                packageThrottlePointC: component.throttlePointC?.(readings[i]) ?? null,
+            };
         }
         return {packageTempC: null, packageThrottlePointC: null};
     }

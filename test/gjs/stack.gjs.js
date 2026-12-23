@@ -23,6 +23,7 @@ import {Thresholds} from '../../src/domain/thresholds.js';
 import {DRIVERS} from '../../src/hardware/index.js';
 import {componentRow, panelAccessibleName, panelLabel} from '../../src/presentation.js';
 import {fakeSysfs, filesIn} from '../helpers/fake-sysfs.js';
+import {poll} from '../helpers/poll.js';
 import {announce, equal, finish, standingAgainstFloor} from './harness.js';
 
 announce('gjs stack');
@@ -39,7 +40,7 @@ const files = {
     ...filesIn(CORE(1), {core_throttle_count: '3', core_throttle_total_time_ms: '100'}),
 };
 
-const {components, missingCategories} = discoverComponents(DRIVERS, fakeSysfs({files}));
+const {components, missingCategories} = await discoverComponents(DRIVERS, fakeSysfs({files}), print);
 equal('discovery finds the CPU', components.map(c => c.id).join(','), 'cpu:intel');
 equal('discovery reports an absent category', missingCategories.includes('gpu'), true);
 
@@ -48,12 +49,12 @@ equal('thresholds are ordered whichever way they arrive', ordered.warnC, 88);
 equal('and the higher one is critical', ordered.critC, 94);
 
 let clock = 0;
-const monitor = new Monitor(components, {now: () => clock, lingerMs: 30_000});
+const monitor = new Monitor(components, {now: () => clock, lingerMs: 30_000, onError: print});
 const thresholds = new Thresholds(88, 94);
 
-monitor.poll(thresholds);                       // prime the delta window
+await poll(monitor, thresholds);                       // prime the delta window
 files[`${CORE(0)}/core_throttle_count`] = '4';  // core 0 enters a throttle
-const snapshot = monitor.poll(thresholds);
+const snapshot = await poll(monitor, thresholds);
 
 equal('an advancing thermal counter is CONFIRMED', snapshot.level, Confidence.CONFIRMED);
 equal('the panel names the throttling core count', panelLabel(snapshot), '92°C (1)');
@@ -68,10 +69,10 @@ equal('the popup detail renders', row.detail, '1 of 2 cores throttled since the 
 
 // The burst ends; the panel holds, then clears.
 clock = 29_999;
-equal('the panel holds red through the linger window', monitor.poll(thresholds).level,
+equal('the panel holds red through the linger window', (await poll(monitor, thresholds)).level,
     Confidence.CONFIRMED);
 clock = 30_001;
-const cooled = monitor.poll(thresholds);
+const cooled = await poll(monitor, thresholds);
 equal('the panel clears once the linger expires', cooled.level, Confidence.MEDIUM);
 
 // The newest and most arithmetic of the rules, evaluated on the engine that

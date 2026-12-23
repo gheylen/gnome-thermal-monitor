@@ -26,19 +26,19 @@ const PREFERRED_LABELS = ['Tdie', 'Tctl'];
 /**
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string} device
- * @returns {string|null} Channel prefix, e.g. `/sys/class/hwmon/hwmon3/temp1`.
+ * @returns {Promise<string|null>} Channel prefix, e.g. `/sys/class/hwmon/hwmon3/temp1`.
  */
-function findChannel(sysfs, device) {
+async function findChannel(sysfs, device) {
     const byLabel = new Map();
     let firstChannel = null;
-    for (const {label, channel} of temperatureChannels(sysfs, device)) {
-        if (sysfs.readText(`${channel}_input`) === null) continue;
+    for (const {label, channel} of await temperatureChannels(sysfs, device)) {
+        if (await sysfs.readText(`${channel}_input`) === null) continue;
         firstChannel ??= channel;
         if (label !== null && !byLabel.has(label)) byLabel.set(label, channel);
     }
 
     // Some k10temp versions ship no labels at all.
-    if (firstChannel === null && sysfs.readText(`${device}/temp1_input`) !== null)
+    if (firstChannel === null && await sysfs.readText(`${device}/temp1_input`) !== null)
         firstChannel = `${device}/temp1`;
 
     const preferred = PREFERRED_LABELS.map(label => byLabel.get(label)).find(Boolean);
@@ -51,13 +51,13 @@ function findChannel(sysfs, device) {
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string[]} channels  One per CPU.
- * @returns {import('../domain/cpu.js').CpuReading}
+ * @returns {Promise<import('../domain/cpu.js').CpuReading>}
  */
-function read(sysfs, channels) {
-    const sensors = channels.map(channel => ({
-        tempC: degreesAt(sysfs, `${channel}_input`),
-        throttlePointC: degreesAt(sysfs, `${channel}_crit`),
-    }));
+async function read(sysfs, channels) {
+    const sensors = await Promise.all(channels.map(async channel => ({
+        tempC: await degreesAt(sysfs, `${channel}_input`),
+        throttlePointC: await degreesAt(sysfs, `${channel}_crit`),
+    })));
     const shown = tightestSensor(sensors) ?? hottestSensor(sensors);
     return {
         cores: [],           // No per-core counter exists; see the module comment.
@@ -72,9 +72,9 @@ export default {
     name: 'AMD CPU',
     category: 'cpu',
 
-    discover(sysfs) {
-        const channels = devicesNamed(sysfs, 'k10temp')
-            .map(device => findChannel(sysfs, device))
+    async discover(sysfs) {
+        const devices = await devicesNamed(sysfs, 'k10temp');
+        const channels = (await Promise.all(devices.map(device => findChannel(sysfs, device))))
             .filter(channel => channel !== null);
         if (channels.length === 0) return [];
 

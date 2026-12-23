@@ -42,27 +42,27 @@ const frequencyPath = ({freqDir, perGt}, name) =>
 
 /**
  * @param {import('../sysfs/port.js').Sysfs} sysfs
- * @returns {{label: string, freqDir: string, perGt: boolean}[]}
+ * @returns {Promise<{label: string, freqDir: string, perGt: boolean}[]>}
  */
-function findGts(sysfs) {
+async function findGts(sysfs) {
     const gts = [];
-    for (const entry of sysfs.list(DRM_ROOT)) {
+    for (const entry of await sysfs.list(DRM_ROOT)) {
         // /sys/class/drm also holds connector nodes like card0-eDP-1.
         if (!/^card\d+$/.test(entry)) continue;
         const card = `${DRM_ROOT}/${entry}`;
-        if (sysfs.driverOf(`${card}/device`) !== DRIVER) continue;
+        if (await sysfs.driverOf(`${card}/device`) !== DRIVER) continue;
 
         const before = gts.length;
-        for (const gt of sysfs.list(`${card}/gt`).filter(name => /^gt\d+$/.test(name))) {
+        for (const gt of (await sysfs.list(`${card}/gt`)).filter(name => /^gt\d+$/.test(name))) {
             const candidate = {label: gt, freqDir: `${card}/gt/${gt}`, perGt: true};
             // A ceiling that reads as nothing would give a row that says "No
             // data" for ever, and hide the warning that no GPU was found.
-            if (sysfs.readInt(frequencyPath(candidate, 'RP0')) > 0) gts.push(candidate);
+            if (await sysfs.readInt(frequencyPath(candidate, 'RP0')) > 0) gts.push(candidate);
         }
 
         // Only fall back to the legacy layout for a card that offered no GTs.
         const legacy = {label: 'GT', freqDir: card, perGt: false};
-        if (gts.length === before && sysfs.readInt(frequencyPath(legacy, 'RP0')) > 0)
+        if (gts.length === before && await sysfs.readInt(frequencyPath(legacy, 'RP0')) > 0)
             gts.push(legacy);
     }
     return gts;
@@ -80,33 +80,36 @@ function findGts(sysfs) {
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {{freqDir: string, perGt: boolean}} gt
- * @returns {import('../domain/gpu.js').GpuReading}
+ * @returns {Promise<import('../domain/gpu.js').GpuReading>}
  */
-function read(sysfs, gt) {
+async function read(sysfs, gt) {
     const frequency = name => sysfs.readInt(frequencyPath(gt, name));
-    const throttleReason = name =>
+    const throttleReason = async name =>
         gt.perGt ? sysfs.readInt(`${gt.freqDir}/throttle_reason_${name}`) : null;
 
     // 0 when the engines are parked or the device is suspended.
-    const actualMhz = frequency('act');
+    const actualMhz = await frequency('act');
     const idle = actualMhz === 0;
 
     // `GT0_PERF_LIMIT_REASONS_MASK` covers the bits the reason files each pick
     // from, so a status of 0 answers them all without reading each one.
-    const status = idle ? null : throttleReason('status');
-    const reason = name => idle || status === 0 ? null : throttleReason(name);
+    const status = idle ? null : await throttleReason('status');
+    const reason = async name => idle || status === 0 ? null : throttleReason(name);
+
+    const [requestedMhz, maxMhz, rp0Mhz, thermalReason, prochot] = await Promise.all([
+        frequency('cur'), frequency('max'), frequency('RP0'),
+        firstThermalReason(reason), reason('prochot'),
+    ]);
 
     return {
-        // `cur` is what the driver asked for; it stands in only when the actual
-        // clock is unreadable.
-        currentMhz: actualMhz ?? frequency('cur'),
-        maxMhz: frequency('max'),
-        rp0Mhz: frequency('RP0'),
+        currentMhz: actualMhz ?? requestedMhz,
+        maxMhz,
+        rp0Mhz,
         idle,
         // The legacy layout and GPUs before Gen11 publish none of these.
         throttled: status,
-        thermalReason: firstThermalReason(reason),
-        prochot: reason('prochot'),
+        thermalReason,
+        prochot,
     };
 }
 
@@ -115,8 +118,8 @@ export default {
     name: 'Intel i915 GPU',
     category: 'gpu',
 
-    discover(sysfs) {
-        return findGts(sysfs).map((gt, index) => ({
+    async discover(sysfs) {
+        return (await findGts(sysfs)).map((gt, index) => ({
             id: `gpu:i915:${index}`,
             title: `GPU — ${gt.label}`,
             read: () => read(sysfs, gt),

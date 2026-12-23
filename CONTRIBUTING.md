@@ -93,6 +93,7 @@ export function assessMine(reading, previous, {thresholds}) {
 
 ```js
 import {assessMine} from '../domain/mine.js';
+import {degreesAt} from './hwmon.js';
 
 const DEVICE = '/sys/devices/platform/mine';
 
@@ -100,20 +101,16 @@ export default {
     name: 'My Hardware',
     category: 'mycat',
 
-    discover(sysfs) {
-        if (sysfs.driverOf(DEVICE) !== 'mine') return [];
-        const milliC = file => {
-            const value = sysfs.readInt(`${DEVICE}/${file}`);
-            return value === null ? null : Math.round(value / 1000);
-        };
+    async discover(sysfs) {
+        if (await sysfs.driverOf(DEVICE) !== 'mine') return [];
         return [{
             id: 'mycat:mine',
             title: 'My Hardware',
-            read: () => ({
+            read: async () => ({
                 label: null,
-                tempC: milliC('temp1_input'),
-                throttlePointC: milliC('temp1_crit'),
-                events: sysfs.readInt(`${DEVICE}/throttle_count`),
+                tempC: await degreesAt(sysfs, `${DEVICE}/temp1_input`),
+                throttlePointC: await degreesAt(sysfs, `${DEVICE}/temp1_crit`),
+                events: await sysfs.readInt(`${DEVICE}/throttle_count`),
             }),
             assess: assessMine,
         }];
@@ -143,11 +140,15 @@ the example above.
 Take the paths and their meaning from the driver's source, not from this code or
 its fixtures.
 
-Three principles to preserve:
+Principles to preserve:
 
-- **Never throw from `discover()` or `read()`.** The Sysfs port returns `null`
-  and `[]` on any failure; pass that through as missing data. This code runs
-  inside the compositor, and an exception here is the user's whole desktop.
+- **Never reject from `discover()` or `read()`.** The Sysfs port answers `null`
+  or `[]` on any failure; pass that through as missing data.
+- **Do not forget `await`.** A promise is never `null` and always true, so a missing
+  one reads as a real answer. `fakeSysfs` is asynchronous too, so a test that
+  checks the value catches it.
+- **Ask before you wake.** Reading some attributes resumes a sleeping device. Read
+  what tells you that it is asleep first, and wait for the answer.
 - **Be honest about confidence.** `CONFIRMED` means the hardware itself said so
   — the CPU's thermal (TCC) event counter, or a GPU's PROCHOT reason flag.
   Temperature caps at `HIGH`, frequency at `LOW`, and the NPU, which publishes

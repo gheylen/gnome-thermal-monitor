@@ -30,25 +30,25 @@ function labelFor(roleName, gt) {
 
 /**
  * @param {import('../sysfs/port.js').Sysfs} sysfs
- * @returns {{label: string, devicePath: string, freqDir: string,
- *            idlePath: string, throttleDir: string}[]}
+ * @returns {Promise<{label: string, devicePath: string, freqDir: string,
+ *            idlePath: string, throttleDir: string}[]>}
  */
-function findGts(sysfs) {
+async function findGts(sysfs) {
     const gts = [];
-    for (const device of sysfs.list(PCI_ROOT)) {
+    for (const device of await sysfs.list(PCI_ROOT)) {
         const devicePath = `${PCI_ROOT}/${device}`;
-        if (sysfs.driverOf(devicePath) !== DRIVER) continue;
+        if (await sysfs.driverOf(devicePath) !== DRIVER) continue;
 
-        for (const tile of sysfs.list(devicePath).filter(name => /^tile\d+$/.test(name))) {
+        for (const tile of (await sysfs.list(devicePath)).filter(name => /^tile\d+$/.test(name))) {
             const tilePath = `${devicePath}/${tile}`;
-            for (const gt of sysfs.list(tilePath).filter(name => /^gt\d+$/.test(name))) {
+            for (const gt of (await sysfs.list(tilePath)).filter(name => /^gt\d+$/.test(name))) {
                 const gtPath = `${tilePath}/${gt}`;
                 const freqDir = `${gtPath}/freq0`;
                 // A ceiling that reads as nothing would give a row that says "No
                 // data" for ever, and hide the warning that no GPU was found.
-                if (!(sysfs.readInt(`${freqDir}/rp0_freq`) > 0)) continue;
+                if (!(await sysfs.readInt(`${freqDir}/rp0_freq`) > 0)) continue;
                 gts.push({
-                    label: labelFor(sysfs.readText(`${gtPath}/gtidle/name`), gt),
+                    label: labelFor(await sysfs.readText(`${gtPath}/gtidle/name`), gt),
                     devicePath,
                     freqDir,
                     idlePath: `${gtPath}/gtidle/idle_status`,
@@ -70,16 +70,16 @@ function findGts(sysfs) {
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {{devicePath: string, freqDir: string, idlePath: string, throttleDir: string}} gt
- * @returns {import('../domain/gpu.js').GpuReading}
+ * @returns {Promise<import('../domain/gpu.js').GpuReading>}
  */
-function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
+async function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
     const frequency = name => sysfs.readInt(`${freqDir}/${name}_freq`);
 
-    if (isSuspended(sysfs, devicePath))
+    if (await isSuspended(sysfs, devicePath))
         return {
             currentMhz: 0,
             maxMhz: null,
-            rp0Mhz: frequency('rp0'), // guard-free; safe on a suspended device
+            rp0Mhz: await frequency('rp0'), // guard-free; safe on a suspended device
             idle: true,
             throttled: null,
             thermalReason: null,
@@ -87,29 +87,33 @@ function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
         };
 
     // `xe_gt_idle.c` renders "gt-c0" or "gt-c6", and C6 means parked.
-    const idleStatus = sysfs.readText(idlePath)?.toLowerCase() ?? null;
-    const actualMhz = frequency('act');
-    const idle = actualMhz === 0 || (idleStatus !== null && idleStatus.includes('c6'));
+    const [idleStatus, actualMhz] =
+        await Promise.all([sysfs.readText(idlePath), frequency('act')]);
+    const idle = actualMhz === 0 || (idleStatus ?? '').toLowerCase().includes('c6');
 
-    const throttleAttribute = name =>
+    const throttleAttribute = async name =>
         idle ? null : sysfs.readInt(`${throttleDir}/${name}`);
 
     // `status` is the OR of every reason, from the same register:
     // `THROTTLE_ATTR_RO(status, U32_MAX)`. A status of 0 answers them all without
     // reading each one.
-    const status = throttleAttribute('status');
-    const reason = name => status === 0 ? null : throttleAttribute(`reason_${name}`);
+    const status = await throttleAttribute('status');
+    const reason = async name => status === 0 ? null : throttleAttribute(`reason_${name}`);
+
+    const [requestedMhz, maxMhz, rp0Mhz, thermalReason, prochot] = await Promise.all([
+        frequency('cur'), frequency('max'), frequency('rp0'),
+        firstThermalReason(reason), reason('prochot'),
+    ]);
 
     return {
-        // `act_freq` is the real clock and `cur_freq` only what was requested.
         // They differ exactly when a GPU is held back.
-        currentMhz: actualMhz ?? frequency('cur'),
-        maxMhz: frequency('max'),
-        rp0Mhz: frequency('rp0'),
+        currentMhz: actualMhz ?? requestedMhz,
+        maxMhz,
+        rp0Mhz,
         idle,
         throttled: status,
-        thermalReason: firstThermalReason(reason),
-        prochot: reason('prochot'),
+        thermalReason,
+        prochot,
     };
 }
 
@@ -118,8 +122,8 @@ export default {
     name: 'Intel Xe GPU',
     category: 'gpu',
 
-    discover(sysfs) {
-        return findGts(sysfs).map((gt, index) => ({
+    async discover(sysfs) {
+        return (await findGts(sysfs)).map((gt, index) => ({
             id: `gpu:xe:${index}`,
             title: `GPU — ${gt.label}`,
             read: () => read(sysfs, gt),

@@ -35,13 +35,12 @@ export const THERMAL_REASONS = Object.freeze([
 /**
  * The first thermal limit this GT reports as asserted.
  *
- * @param {(attribute: string) => number|null} read
+ * @param {(attribute: string) => Promise<number|null>} read
  *   Reads one reason attribute by its shared suffix, returning `null` where the
  *   platform does not publish it.
- * @returns {string|null} The label to report, or null if none is asserted.
+ * @returns {Promise<string|null>} The label to report, or null if none is asserted.
  */
-export function firstThermalReason(read) {
-    for (const {attribute, label} of THERMAL_REASONS)
-        if (read(attribute) === 1) return label;
-    return null;
+export async function firstThermalReason(read) {
+    const values = await Promise.all(THERMAL_REASONS.map(({attribute}) => read(attribute)));
+    return THERMAL_REASONS[values.indexOf(1)]?.label ?? null;
 }

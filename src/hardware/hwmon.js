@@ -13,12 +13,12 @@ const HWMON_ROOT = '/sys/class/hwmon';
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string} name  The driver's `name` attribute, e.g. 'coretemp'.
- * @returns {string[]} Device directory paths.
+ * @returns {Promise<string[]>} Device directory paths.
  */
-export function devicesNamed(sysfs, name) {
-    return sysfs.list(HWMON_ROOT)
-        .map(entry => `${HWMON_ROOT}/${entry}`)
-        .filter(device => sysfs.readText(`${device}/name`) === name);
+export async function devicesNamed(sysfs, name) {
+    const devices = (await sysfs.list(HWMON_ROOT)).map(entry => `${HWMON_ROOT}/${entry}`);
+    const names = await Promise.all(devices.map(device => sysfs.readText(`${device}/name`)));
+    return devices.filter((_, i) => names[i] === name);
 }
 
 /**
@@ -30,25 +30,24 @@ export function devicesNamed(sysfs, name) {
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string} device
- * @returns {{label: string|null, channel: string}[]}
+ * @returns {Promise<{label: string|null, channel: string}[]>}
  */
-export function temperatureChannels(sysfs, device) {
-    return sysfs.list(device)
-        .filter(file => /^temp\d+_label$/.test(file))
-        .map(file => ({
-            label: sysfs.readText(`${device}/${file}`),
-            channel: `${device}/${file.slice(0, -'_label'.length)}`,
-        }));
+export async function temperatureChannels(sysfs, device) {
+    const labels = (await sysfs.list(device)).filter(file => /^temp\d+_label$/.test(file));
+    return Promise.all(labels.map(async file => ({
+        label: await sysfs.readText(`${device}/${file}`),
+        channel: `${device}/${file.slice(0, -'_label'.length)}`,
+    })));
 }
 
 /**
  * A hwmon temperature in whole degrees, rounded: 94999 is 95 °C.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
- * @param {string|null} path
- * @returns {number|null}
+ * @param {string} path
+ * @returns {Promise<number|null>}
  */
-export function degreesAt(sysfs, path) {
-    const millidegrees = path !== null ? sysfs.readInt(path) : null;
+export async function degreesAt(sysfs, path) {
+    const millidegrees = await sysfs.readInt(path);
     return millidegrees !== null ? Math.round(millidegrees / 1000) : null;
 }

@@ -65,6 +65,21 @@ const TOO_NEW_FOR_THE_FLOOR = [
         'Write it out, or raise the shell-version floor in metadata.json.',
 }));
 
+// What this extension promises not to do. `no-restricted-syntax` is replaced, not
+// merged, by a later block, so a block that adds a rule repeats these.
+const PREMISE = [{
+    selector: 'MemberExpression[property.name=/^(Subprocess|SubprocessLauncher|spawn_.*)$/]',
+    message: 'This extension runs no subprocess: docs/ARCHITECTURE.md, "Quality requirements".',
+}, {
+    selector: 'ImportDeclaration[source.value=/^gi:..Soup/], ' +
+        'MemberExpression[property.name=/^(Socket.*|Network.*)$/]',
+    message: 'This extension makes no network request: docs/ARCHITECTURE.md, "Quality requirements".',
+}, {
+    selector: 'MemberExpression[property.name=/^(file_get_contents|file_set_contents|' +
+        'load_contents|load_bytes|enumerate_children|next_files?|query_info|query_exists)$/]',
+    message: 'A synchronous read holds up the whole shell. Use the _async variant.',
+}];
+
 const restrict = (patterns, message) => ({
     'no-restricted-imports': ['error', {patterns: [{group: patterns, message}]}],
 });
@@ -120,6 +135,7 @@ export default [
         },
         rules: {
             'no-restricted-properties': ['error', ...TOO_NEW_FOR_THE_FLOOR],
+            'no-restricted-syntax': ['error', ...PREMISE],
         },
     },
 
@@ -186,7 +202,7 @@ export default [
             // by that name therefore replaces the shell's own teardown — which
             // is what destroys the popup menu (parented to Main.uiGroup, not to
             // the button) and the panel container — with no error and no sign.
-            'no-restricted-syntax': ['error', {
+            'no-restricted-syntax': ['error', ...PREMISE, {
                 // Both spellings: `_onDestroy() {}` and `['_onDestroy']() {}`.
                 // A class field or a constructor assignment is harmless — those
                 // run after super() has already bound the prototype method.

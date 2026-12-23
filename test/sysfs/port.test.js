@@ -25,10 +25,8 @@ test('parseInteger rejects anything that is not purely an integer', () => {
         assert.equal(parseInteger(input), null, `for ${JSON.stringify(input)}`);
 });
 
-test('parseInteger rejects non-strings and unsafe magnitudes', () => {
+test('parseInteger passes missing data through and rejects unsafe magnitudes', () => {
     assert.equal(parseInteger(null), null);
-    assert.equal(parseInteger(undefined), null);
-    assert.equal(parseInteger(42), null);
     assert.equal(parseInteger('9'.repeat(30)), null);
 });
 
@@ -93,45 +91,45 @@ test('naturalCompare gives the same order whatever order it is handed', () => {
         ['a1b2', 'a1b10', 'gt0', 'gt01', 'gt1', 'gt10', 'name', 'tile0']);
 });
 
-test('makeSysfs derives readInt from readText', () => {
+test('makeSysfs derives readInt from readText', async () => {
     const sysfs = fakeSysfs({files: {'/sys/x/value': '77\n', '/sys/x/junk': 'none'}});
-    assert.equal(sysfs.readInt('/sys/x/value'), 77);
-    assert.equal(sysfs.readInt('/sys/x/junk'), null);
-    assert.equal(sysfs.readInt('/sys/x/absent'), null);
+    assert.equal(await sysfs.readInt('/sys/x/value'), 77);
+    assert.equal(await sysfs.readInt('/sys/x/junk'), null);
+    assert.equal(await sysfs.readInt('/sys/x/absent'), null);
 });
 
-test('makeSysfs sorts every listing naturally, whatever order the adapter returns', () => {
+test('makeSysfs sorts every listing naturally, whatever order the adapter returns', async () => {
     const sysfs = makeSysfs({
         readText: () => null,
         driverOf: () => null,
         list: () => ['cpu10', 'cpu1', 'cpu2'],
     });
-    assert.deepEqual(sysfs.list('/anything'), ['cpu1', 'cpu2', 'cpu10']);
+    assert.deepEqual(await sysfs.list('/anything'), ['cpu1', 'cpu2', 'cpu10']);
 });
 
 test('the port is frozen so no adapter can mutate the contract', () => {
     assert.ok(Object.isFrozen(fakeSysfs()));
 });
 
-test('fake sysfs lists immediate children only, and reads through directories as null', () => {
+test('fake sysfs lists immediate children only, and reads through directories as null', async () => {
     const sysfs = fakeSysfs({files: {
         '/sys/a/b/c': '1',
         '/sys/a/d': '2',
     }});
-    assert.deepEqual(sysfs.list('/sys/a'), ['b', 'd']);
-    assert.deepEqual(sysfs.list('/sys/a/b'), ['c']);
-    assert.deepEqual(sysfs.list('/sys/missing'), []);
-    assert.equal(sysfs.readText('/sys/a/b'), null, 'a directory is not readable text');
+    assert.deepEqual(await sysfs.list('/sys/a'), ['b', 'd']);
+    assert.deepEqual(await sysfs.list('/sys/a/b'), ['c']);
+    assert.deepEqual(await sysfs.list('/sys/missing'), []);
+    assert.equal(await sysfs.readText('/sys/a/b'), null, 'a directory is not readable text');
 });
 
-test('fake sysfs models an entry that exists but cannot be read', () => {
+test('fake sysfs models an entry that exists but cannot be read', async () => {
     const sysfs = fakeSysfs({files: {'/sys/a/x': '1'}, unreadable: ['/sys/a/x']});
-    assert.equal(sysfs.readText('/sys/a/x'), null);
-    assert.deepEqual(sysfs.list('/sys/a'), ['x']);
+    assert.equal(await sysfs.readText('/sys/a/x'), null);
+    assert.deepEqual(await sysfs.list('/sys/a'), ['x']);
 });
 
-test('driverOf reads the basename of the driver symlink', () => {
+test('driverOf reads the basename of the driver symlink', async () => {
     const sysfs = fakeSysfs({links: {'/sys/dev/driver': '../../../bus/pci/drivers/xe'}});
-    assert.equal(sysfs.driverOf('/sys/dev'), 'xe');
-    assert.equal(sysfs.driverOf('/sys/other'), null);
+    assert.equal(await sysfs.driverOf('/sys/dev'), 'xe');
+    assert.equal(await sysfs.driverOf('/sys/other'), null);
 });

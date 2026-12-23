@@ -9,11 +9,14 @@
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
-import {gioSysfs} from '../../src/sysfs/gio.js';
+import {createSysfs} from '../../src/sysfs/gio.js';
 import {FILES, LINKS, contractCases} from '../helpers/port-contract.js';
 import {announce, check, deepEqual, equal, finish} from './harness.js';
 
 announce('sysfs-gio');
+
+const cancellable = new Gio.Cancellable();
+const gioSysfs = createSysfs(cancellable);
 
 // ── Fixture: the contract's tree, on a real filesystem ────────────────────
 
@@ -42,7 +45,7 @@ for (const [relative, target] of Object.entries(LINKS))
 // because those tests are consistent with each other.
 
 for (const {name, run, expected} of contractCases(root)) {
-    const actual = run(gioSysfs);
+    const actual = await run(gioSysfs);
     check(name, JSON.stringify(actual) === JSON.stringify(expected),
         `expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
 }
@@ -54,16 +57,34 @@ GLib.file_set_contents(`${root}/device/binary`, new Uint8Array([0x41, 0xff, 0x42
 // A lenient decoder substitutes U+FFFD and hands back a string that merely
 // looks like text; the port promises null, so the decoder is strict.
 equal('readText on a file that is not valid UTF-8 returns null',
-    gioSysfs.readText(`${root}/device/binary`), null);
+    await gioSysfs.readText(`${root}/device/binary`), null);
 
 // A real sysfs attribute reports size 0 but yields contents when read; /proc has
 // the same shape, so it stands in for one here.
 check('readText copes with a zero-sized kernel file',
-    (gioSysfs.readText('/proc/version') ?? '').startsWith('Linux'));
+    (await gioSysfs.readText('/proc/version') ?? '').startsWith('Linux'));
 
 // A directory the fake cannot represent: one that exists and holds nothing.
 deepEqual('list on an empty directory returns an empty array',
-    gioSysfs.list(`${root}/nothing-here`), []);
+    await gioSysfs.list(`${root}/nothing-here`), []);
+
+// A directory is read in batches.
+const many = Array.from({length: 250}, (_, i) => `cpu${i}`);
+for (const name of many) write(`many/${name}`, '');
+deepEqual('list reads a directory longer than one batch', await gioSysfs.list(`${root}/many`), many);
+
+// What extension.js relies on at teardown: nothing rejects, and nothing is left waiting.
+const inFlight = [
+    gioSysfs.readText(`${root}/device/name`),
+    gioSysfs.list(`${root}/cpu`),
+    gioSysfs.driverOf(`${root}/device`),
+];
+cancellable.cancel();
+deepEqual('a cancelled read answers like missing data', await Promise.all(inFlight), [null, [], null]);
+deepEqual('and so does one that starts afterwards', await Promise.all([
+    gioSysfs.readText(`${root}/device/name`), gioSysfs.list(`${root}/cpu`),
+    gioSysfs.driverOf(`${root}/device`),
+]), [null, [], null]);
 
 // ── Teardown ───────────────────────────────────────────────────────────────
 

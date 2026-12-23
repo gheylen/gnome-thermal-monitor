@@ -22,12 +22,12 @@ const CURRENT_FREQ = 'npu_current_frequency_mhz';
 
 /**
  * @param {import('../sysfs/port.js').Sysfs} sysfs
- * @returns {string|null} The accel device directory, or null if no NPU is present.
+ * @returns {Promise<string|null>} The accel device directory, or null if no NPU is present.
  */
-function findDevice(sysfs) {
-    for (const accel of sysfs.list(ACCEL_ROOT)) {
+async function findDevice(sysfs) {
+    for (const accel of await sysfs.list(ACCEL_ROOT)) {
         const devicePath = `${ACCEL_ROOT}/${accel}/device`;
-        if (sysfs.readText(`${devicePath}/${CURRENT_FREQ}`) !== null) return devicePath;
+        if (await sysfs.readText(`${devicePath}/${CURRENT_FREQ}`) !== null) return devicePath;
     }
     return null;
 }
@@ -35,19 +35,20 @@ function findDevice(sysfs) {
 /**
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string} devicePath
- * @returns {import('../domain/npu.js').NpuReading}
+ * @returns {Promise<import('../domain/npu.js').NpuReading>}
  */
-function read(sysfs, devicePath) {
-    const hardwareMaxMhz = sysfs.readInt(`${devicePath}/npu_max_frequency_mhz`);
-    const configuredMaxMhz = sysfs.readInt(`${devicePath}/freq/set_max_freq`);
+async function read(sysfs, devicePath) {
+    const [currentMhz, configuredMaxMhz, hardwareMaxMhz, busyUs] = await Promise.all(
+        [CURRENT_FREQ, 'freq/set_max_freq', 'npu_max_frequency_mhz', 'npu_busy_time_us']
+            .map(name => sysfs.readInt(`${devicePath}/${name}`)));
 
     return {
-        currentMhz: sysfs.readInt(`${devicePath}/${CURRENT_FREQ}`),
+        currentMhz,
         // `null > 0` is false, so an absent attribute falls through to the
         // hardware's.
         maxMhz: configuredMaxMhz > 0 ? configuredMaxMhz : hardwareMaxMhz,
         hardwareMaxMhz,
-        busyUs: sysfs.readInt(`${devicePath}/npu_busy_time_us`),
+        busyUs,
     };
 }
 
@@ -56,8 +57,8 @@ export default {
     name: 'Intel NPU',
     category: 'npu',
 
-    discover(sysfs) {
-        const devicePath = findDevice(sysfs);
+    async discover(sysfs) {
+        const devicePath = await findDevice(sysfs);
         if (devicePath === null) return [];
 
         return [{

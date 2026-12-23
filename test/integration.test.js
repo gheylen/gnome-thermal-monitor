@@ -18,6 +18,7 @@ import {CATEGORY_WARNINGS, DRIVERS} from '../src/hardware/index.js';
 import {componentRow, panelLabel} from '../src/presentation.js';
 import {Thresholds} from '../src/domain/thresholds.js';
 import {fakeSysfs, filesIn} from './helpers/fake-sysfs.js';
+import {poll} from './helpers/poll.js';
 
 const GPU = '/sys/bus/pci/devices/0000:00:02.0';
 const CPU = '/sys/devices/system/cpu';
@@ -125,10 +126,10 @@ function laptop() {
  * only a monotonic one is correct — so a test that does not care what time it is
  * still has to say so.
  */
-function boot(sysfs, options = {}) {
+async function boot(sysfs, options = {}) {
     const warnings = [];
     const {components, missingCategories} =
-        discoverComponents(DRIVERS, sysfs, message => warnings.push(message));
+        await discoverComponents(DRIVERS, sysfs, message => warnings.push(message));
     return {
         monitor: new Monitor(components, {now: () => 0, ...options}),
         // What the user is told about: an optional category is missing silently.
@@ -143,23 +144,23 @@ const popup = snapshot => snapshot.components.map(component => {
     return [title, reading ? `${state}, ${reading}` : state, detail];
 });
 
-test('a Core Ultra laptop is discovered as CPU, two GPU tiles and an NPU', () => {
-    const {monitor, missing, warnings} = boot(laptop().sysfs);
+test('a Core Ultra laptop is discovered as CPU, two GPU tiles and an NPU', async () => {
+    const {monitor, missing, warnings} = await boot(laptop().sysfs);
     assert.deepEqual(monitor.components.map(component => component.id),
         ['cpu:intel', 'gpu:xe:0', 'gpu:xe:1', 'npu:intel']);
     assert.deepEqual(missing, []);
     assert.deepEqual(warnings, []);
 });
 
-test('component ids are unique, which is what keeps the popup sections apart', () => {
-    const ids = boot(laptop().sysfs).monitor.components.map(component => component.id);
+test('component ids are unique, which is what keeps the popup sections apart', async () => {
+    const ids = (await boot(laptop().sysfs)).monitor.components.map(component => component.id);
     assert.equal(new Set(ids).size, ids.length);
 });
 
-test('an idle machine reads calm all the way to the panel', () => {
-    const {monitor} = boot(laptop().sysfs);
-    monitor.poll(THRESHOLDS);                       // prime the deltas
-    const snapshot = monitor.poll(THRESHOLDS);
+test('an idle machine reads calm all the way to the panel', async () => {
+    const {monitor} = await boot(laptop().sysfs);
+    await poll(monitor, THRESHOLDS);                       // prime the deltas
+    const snapshot = await poll(monitor, THRESHOLDS);
 
     assert.equal(snapshot.level, Confidence.LOW);
     assert.equal(snapshot.nominal, true);
@@ -172,42 +173,42 @@ test('an idle machine reads calm all the way to the panel', () => {
     ]);
 });
 
-test('a hot package alone is a warning, never a claim that it throttled', () => {
+test('a hot package alone is a warning, never a claim that it throttled', async () => {
     const machine = laptop();
-    const {monitor} = boot(machine.sysfs);
-    monitor.poll(THRESHOLDS);
+    const {monitor} = await boot(machine.sysfs);
+    await poll(monitor, THRESHOLDS);
 
     machine.packageMilliC(90_000);
-    const warm = monitor.poll(THRESHOLDS);
+    const warm = await poll(monitor, THRESHOLDS);
     assert.equal(warm.level, Confidence.MEDIUM);
     assert.equal(popup(warm)[0][2], '10°C below the throttle point (100°C)');
 
     machine.packageMilliC(95_000);
-    const critical = monitor.poll(THRESHOLDS);
+    const critical = await poll(monitor, THRESHOLDS);
     assert.equal(critical.level, Confidence.HIGH, 'the user asked to be told at 94');
     assert.equal(panelLabel(critical), '95°C');
     assert.equal(popup(critical)[0][2],
         '5°C below the throttle point (100°C) — reached your 94°C setting');
 
     machine.packageMilliC(100_000);
-    const trip = monitor.poll(THRESHOLDS);
+    const trip = await poll(monitor, THRESHOLDS);
     assert.equal(trip.level, Confidence.HIGH);
     assert.equal(popup(trip)[0][2], 'At the throttle point (100°C)');
     assert.notEqual(trip.level, Confidence.CONFIRMED,
         'no counter moved, so this is still not proof');
 });
 
-test('the same temperature reads differently on a part with a higher TjMax', () => {
+test('the same temperature reads differently on a part with a higher TjMax', async () => {
     // The whole point of reading TjMax. On a 110 °C part, 95 °C is fifteen
     // degrees of headroom — the panel still turns orange because the user
     // asked for it at 94, but the popup does not pretend the hardware agrees.
     const machine = laptop();
     machine.set('/sys/class/hwmon/hwmon4/temp1_crit', 110_000);
-    const {monitor} = boot(machine.sysfs);
-    monitor.poll(THRESHOLDS);
+    const {monitor} = await boot(machine.sysfs);
+    await poll(monitor, THRESHOLDS);
 
     machine.packageMilliC(95_000);
-    const snapshot = monitor.poll(THRESHOLDS);
+    const snapshot = await poll(monitor, THRESHOLDS);
     assert.equal(popup(snapshot)[0][2],
         '15°C below the throttle point (110°C) — reached your 94°C setting');
 
@@ -215,7 +216,7 @@ test('the same temperature reads differently on a part with a higher TjMax', () 
     // hardware is the only thing that can raise the alarm at all.
     machine.set('/sys/class/hwmon/hwmon4/temp1_crit', 85_000);
     machine.packageMilliC(85_000);
-    const tripped = monitor.poll(THRESHOLDS);
+    const tripped = await poll(monitor, THRESHOLDS);
     assert.equal(tripped.level, Confidence.HIGH);
     assert.equal(popup(tripped)[0][2], 'At the throttle point (85°C)');
 });
@@ -223,20 +224,20 @@ test('the same temperature reads differently on a part with a higher TjMax', () 
 // The CPU's trip point is offered to every rule, not just its own: the NPU
 // shares a die with it and has no throttle signal of its own, so a CPU close to
 // tripping is the nearest thing to a reason it can give for running slowly.
-test('the CPU trip point reaches the NPU section through the shared context', () => {
+test('the CPU trip point reaches the NPU section through the shared context', async () => {
     const machine = laptop();
-    const {monitor} = boot(machine.sysfs);
-    monitor.poll(THRESHOLDS);
+    const {monitor} = await boot(machine.sysfs);
+    await poll(monitor, THRESHOLDS);
 
     machine.npuBusyUs(1_500_000);      // the NPU did work this interval
     machine.packageMilliC(94_000);     // six degrees below the 100 °C trip point
-    const hot = monitor.poll(THRESHOLDS);
+    const hot = await poll(monitor, THRESHOLDS);
     assert.equal(popup(hot).at(-1)[2],
         '950 / 1950 MHz (49%) — CPU 6°C from its throttle point');
 
     machine.npuBusyUs(2_000_000);
     machine.packageMilliC(60_000);
-    assert.equal(popup(monitor.poll(THRESHOLDS)).at(-1)[2], '950 / 1950 MHz (49%)',
+    assert.equal(popup(await poll(monitor, THRESHOLDS)).at(-1)[2], '950 / 1950 MHz (49%)',
         'and says nothing when there is headroom to spare');
 });
 
@@ -245,15 +246,15 @@ test('the CPU trip point reaches the NPU section through the shared context', ()
 // the package sensor. Measured on the package alone this machine is nominal
 // right up until the counter moves, which is the moment this tier exists to
 // precede.
-test('one hot core is seen even though the package sensor is cool', () => {
+test('one hot core is seen even though the package sensor is cool', async () => {
     const machine = laptop();
-    const {monitor} = boot(machine.sysfs);
+    const {monitor} = await boot(machine.sysfs);
 
     machine.packageMilliC(70_000);
-    assert.equal(monitor.poll(THRESHOLDS).level, Confidence.LOW, '70°C, and no core hotter');
+    assert.equal((await poll(monitor, THRESHOLDS)).level, Confidence.LOW, '70°C, and no core hotter');
 
     machine.coreMilliC(2, 93_000);
-    const snapshot = monitor.poll(THRESHOLDS);
+    const snapshot = await poll(monitor, THRESHOLDS);
     assert.equal(snapshot.level, Confidence.MEDIUM);
     assert.equal(snapshot.temperatureC, 70, 'the panel still shows the package sensor');
     assert.deepEqual(popup(snapshot)[0], [
@@ -261,17 +262,17 @@ test('one hot core is seen even though the package sensor is cool', () => {
         'Core 2 at 93°C, 7°C below its throttle point (100°C)']);
 });
 
-test('a package throttle no core reported is still CONFIRMED, with no core count', () => {
+test('a package throttle no core reported is still CONFIRMED, with no core count', async () => {
     const machine = laptop();
-    const {monitor} = boot(machine.sysfs);
+    const {monitor} = await boot(machine.sysfs);
 
     machine.packageMilliC(85_000);
-    assert.equal(monitor.poll(THRESHOLDS).level, Confidence.LOW, '85°C, nothing throttling');
+    assert.equal((await poll(monitor, THRESHOLDS)).level, Confidence.LOW, '85°C, nothing throttling');
 
     // The package sensor tripped; no individual core's did. With a directed
     // package interrupt only one CPU's copy of the counter is updated.
     machine.packageEpisodes([4, 4, 5, 4]);
-    const hit = monitor.poll(THRESHOLDS);
+    const hit = await poll(monitor, THRESHOLDS);
     assert.equal(hit.level, Confidence.CONFIRMED);
     assert.equal(hit.throttleStarted, true);
     assert.equal(panelLabel(hit), '85°C', 'no count: one package event is not N cores');
@@ -279,30 +280,30 @@ test('a package throttle no core reported is still CONFIRMED, with no core count
         ['CPU', 'Throttled, 85°C', 'CPU package throttled since the last check']);
 });
 
-test('a runtime-suspended GPU reads as idle rather than being woken up', () => {
+test('a runtime-suspended GPU reads as idle rather than being woken up', async () => {
     const machine = laptop();
-    const {monitor} = boot(machine.sysfs);
-    assert.equal(popup(monitor.poll(THRESHOLDS))[1][1], 'Nominal',
+    const {monitor} = await boot(machine.sysfs);
+    assert.equal(popup(await poll(monitor, THRESHOLDS))[1][1], 'Nominal',
         'the render tile is busy while the device is active');
 
     machine.runtimeStatus('suspended');
-    const asleep = monitor.poll(THRESHOLDS);
+    const asleep = await poll(monitor, THRESHOLDS);
     assert.deepEqual(popup(asleep)[1],
         ['GPU — Render', 'Idle', '0 / 2050 MHz'],
         'answered from the PM core, with the guard-free ceiling still reported');
     assert.equal(popup(asleep)[2][1], 'Idle', 'and the media tile too');
 });
 
-test('an advancing thermal (TCC) counter is CONFIRMED, counted, and lingers', () => {
+test('an advancing thermal (TCC) counter is CONFIRMED, counted, and lingers', async () => {
     const machine = laptop();
     let clock = 0;
-    const {monitor} = boot(machine.sysfs, {now: () => clock, lingerMs: 30_000});
+    const {monitor} = await boot(machine.sysfs, {now: () => clock, lingerMs: 30_000});
 
     machine.packageMilliC(91_000);
-    monitor.poll(THRESHOLDS);
+    await poll(monitor, THRESHOLDS);
 
     machine.throttleEpisodes([11, 10, 12, 10]); // cores 0 and 2 entered a throttle
-    const hit = monitor.poll(THRESHOLDS);
+    const hit = await poll(monitor, THRESHOLDS);
     assert.equal(hit.level, Confidence.CONFIRMED);
     assert.equal(hit.throttleStarted, true);
     assert.equal(panelLabel(hit), '91°C (2)');
@@ -311,22 +312,22 @@ test('an advancing thermal (TCC) counter is CONFIRMED, counted, and lingers', ()
 
     // The burst ends — the counters stop moving — but the panel holds red.
     clock = 29_999;
-    const lingering = monitor.poll(THRESHOLDS);
+    const lingering = await poll(monitor, THRESHOLDS);
     assert.equal(lingering.level, Confidence.CONFIRMED);
     assert.equal(lingering.throttleStarted, false, 'one notification per burst');
 
     clock = 30_001;
-    const recovered = monitor.poll(THRESHOLDS);
+    const recovered = await poll(monitor, THRESHOLDS);
     assert.equal(recovered.level, Confidence.MEDIUM, 'linger expired; 91°C is still elevated');
     assert.equal(recovered.lingerUntilMs, null);
 });
 
-test('an xe PROCHOT flag reaches CONFIRMED through the whole stack', () => {
+test('an xe PROCHOT flag reaches CONFIRMED through the whole stack', async () => {
     const machine = laptop();
     machine.set(`${GPU}/tile0/gt0/freq0/throttle/reason_prochot`, 1);
     machine.set(`${GPU}/tile0/gt0/freq0/throttle/status`, 1);
 
-    const snapshot = boot(machine.sysfs).monitor.poll(THRESHOLDS);
+    const snapshot = await poll((await boot(machine.sysfs)).monitor, THRESHOLDS);
     assert.equal(snapshot.level, Confidence.CONFIRMED);
     assert.deepEqual(popup(snapshot)[1],
         ['GPU — Render', 'Throttled', '1900 / 2050 MHz — PROCHOT']);
@@ -337,12 +338,12 @@ test('an xe PROCHOT flag reaches CONFIRMED through the whole stack', () => {
 // is one of the few thermal reasons published at all, because that platform's
 // attribute group has no `reason_thermal`. The rule never learns either name —
 // the adapter hands it a label, or null.
-test('a thermal reason other than PROCHOT is named in the popup, at HIGH', () => {
+test('a thermal reason other than PROCHOT is named in the popup, at HIGH', async () => {
     const machine = laptop();
     machine.set(`${GPU}/tile0/gt0/freq0/throttle/reason_ratl`, 1);
     machine.set(`${GPU}/tile0/gt0/freq0/throttle/status`, 1);
 
-    const snapshot = boot(machine.sysfs).monitor.poll(THRESHOLDS);
+    const snapshot = await poll((await boot(machine.sysfs)).monitor, THRESHOLDS);
     assert.deepEqual(popup(snapshot)[1], [
         'GPU — Render', 'Hot, Thermal limit',
         '1900 / 2050 MHz — thermal (running average limit)']);
@@ -352,57 +353,57 @@ test('a thermal reason other than PROCHOT is named in the popup, at HIGH', () =>
 // rather than "anything that is not PROCHOT": PL1 is asserted under nearly every
 // sustained load on a laptop, and saying "throttled — heat" for it would make the
 // indicator permanently red on a perfectly cool machine.
-test('a sustained power limit is not reported as a thermal throttle', () => {
+test('a sustained power limit is not reported as a thermal throttle', async () => {
     const machine = laptop();
     machine.set(`${GPU}/tile0/gt0/freq0/throttle/reason_pl1`, 1);
     machine.set(`${GPU}/tile0/gt0/freq0/throttle/status`, 1);
 
-    const snapshot = boot(machine.sysfs).monitor.poll(THRESHOLDS);
+    const snapshot = await poll((await boot(machine.sysfs)).monitor, THRESHOLDS);
     assert.deepEqual(popup(snapshot)[1],
         ['GPU — Render', 'Nominal', '1900 / 2050 MHz']);
 });
 
-test('a software frequency ceiling is not a thermal finding at any temperature', () => {
+test('a software frequency ceiling is not a thermal finding at any temperature', async () => {
     // `max_freq` is a request software makes, not something the hardware
     // reports. It is LOW — the user's own power policy, reported back to them — so the panel
     // level comes from the CPU rather than from TLP doing its job.
     const machine = laptop();
     machine.set(`${GPU}/tile0/gt0/freq0/max_freq`, 1000);
 
-    const {monitor} = boot(machine.sysfs);
-    const cool = monitor.poll(THRESHOLDS);
+    const {monitor} = await boot(machine.sysfs);
+    const cool = await poll(monitor, THRESHOLDS);
     assert.equal(cool.level, Confidence.LOW, '55°C and a capped GPU is not a warning');
     assert.equal(cool.nominal, true, 'and does not un-hide the indicator');
     assert.match(popup(cool)[1][2], /1000 \/ 2050 MHz ceiling — set by software/);
     assert.equal(popup(cool)[1][1], 'Nominal, Frequency limited');
 
     machine.packageMilliC(90_000);
-    const warm = monitor.poll(THRESHOLDS);
+    const warm = await poll(monitor, THRESHOLDS);
     assert.equal(warm.level, Confidence.MEDIUM, 'the CPU is what raised it, not the ceiling');
     assert.equal(popup(warm)[1][1], 'Nominal, Frequency limited',
         'the GPU section says the same thing it did when the machine was cool');
 });
 
-test('the CPU package temperature is what the panel shows, not a GPU or NPU number', () => {
+test('the CPU package temperature is what the panel shows, not a GPU or NPU number', async () => {
     const machine = laptop();
     machine.packageMilliC(73_000);
-    const snapshot = boot(machine.sysfs).monitor.poll(THRESHOLDS);
+    const snapshot = await poll((await boot(machine.sysfs)).monitor, THRESHOLDS);
     assert.equal(snapshot.temperatureC, 73);
 });
 
-test('thresholds set the wrong way round are ordered rather than obeyed', () => {
+test('thresholds set the wrong way round are ordered rather than obeyed', async () => {
     const machine = laptop();
     machine.packageMilliC(90_000);
-    const snapshot = boot(machine.sysfs).monitor.poll(new Thresholds(94, 88));
+    const snapshot = await poll((await boot(machine.sysfs)).monitor, new Thresholds(94, 88));
     assert.equal(snapshot.level, Confidence.MEDIUM, 'treated as warn 88 / crit 94');
 });
 
-test('a machine with no supported hardware comes up empty and names the missing categories', () => {
-    const {monitor, missing} = boot(fakeSysfs());
+test('a machine with no supported hardware comes up empty and names the missing categories', async () => {
+    const {monitor, missing} = await boot(fakeSysfs());
     assert.deepEqual(monitor.components, []);
     assert.deepEqual(missing, ['cpu', 'gpu']);
 
-    const snapshot = monitor.poll(THRESHOLDS);
+    const snapshot = await poll(monitor, THRESHOLDS);
     assert.equal(snapshot.level, Confidence.UNKNOWN);
     assert.equal(snapshot.nominal, true, 'no data is not an alarm');
     // Not "?°C": there is no sensor here that failed to read. This is the VM
@@ -411,8 +412,8 @@ test('a machine with no supported hardware comes up empty and names the missing 
     assert.equal(panelLabel(snapshot), '—');
 });
 
-test('a machine with only a CPU warns about the GPU but not about the NPU', () => {
-    const {missing} = boot(fakeSysfs({files: filesIn('/sys/class/hwmon/hwmon0', {
+test('a machine with only a CPU warns about the GPU but not about the NPU', async () => {
+    const {missing} = await boot(fakeSysfs({files: filesIn('/sys/class/hwmon/hwmon0', {
         name: 'coretemp', temp1_label: 'Package id 0', temp1_input: '60000',
     })}));
     assert.deepEqual(missing, ['gpu']);

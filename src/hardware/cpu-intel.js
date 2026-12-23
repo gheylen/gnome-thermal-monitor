@@ -48,15 +48,15 @@ const CORE_LABEL = /^Core \d+$/;
  * it and needs the list to stay the same.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
- * @returns {string[][]} One group of sibling directories per physical core.
+ * @returns {Promise<string[][]>} One group of sibling directories per physical core.
  */
-function findCoreThrottleGroups(sysfs) {
+async function findCoreThrottleGroups(sysfs) {
     const cpus = [];
-    for (const entry of sysfs.list(CPU_ROOT)) {
+    for (const entry of await sysfs.list(CPU_ROOT)) {
         if (!/^cpu\d+$/.test(entry)) continue;
         const cpu = `${CPU_ROOT}/${entry}`;
         const dir = `${cpu}/thermal_throttle`;
-        if (sysfs.readText(`${dir}/${THROTTLE_COUNT}`) === null) continue;
+        if (await sysfs.readText(`${dir}/${THROTTLE_COUNT}`) === null) continue;
 
         // Both siblings of a core print the same list, so the text is the key.
         // `core_id` and the like will not do: the ABI calls them platform-
@@ -65,8 +65,8 @@ function findCoreThrottleGroups(sysfs) {
         // `thread_siblings_list` is the name used before Linux 5.3.
         cpus.push({
             dir,
-            key: sysfs.readText(`${cpu}/topology/core_cpus_list`)
-                ?? sysfs.readText(`${cpu}/topology/thread_siblings_list`),
+            key: await sysfs.readText(`${cpu}/topology/core_cpus_list`)
+                ?? await sysfs.readText(`${cpu}/topology/thread_siblings_list`),
         });
     }
 
@@ -95,15 +95,16 @@ function findCoreThrottleGroups(sysfs) {
  * the core labels take the name of their package.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
- * @returns {{packages: {label: string, channel: string}[],
- *            cores: {label: string, channel: string}[]}}
+ * @returns {Promise<{packages: {label: string, channel: string}[],
+ *            cores: {label: string, channel: string}[]}>}
  */
-function findCoretempChannels(sysfs) {
-    const devices = devicesNamed(sysfs, 'coretemp').map(device => {
-        const channels = temperatureChannels(sysfs, device);
+async function findCoretempChannels(sysfs) {
+    const devices = [];
+    for (const device of await devicesNamed(sysfs, 'coretemp')) {
+        const channels = await temperatureChannels(sysfs, device);
         const matching = pattern => channels.filter(({label}) => pattern.test(label ?? ''));
-        return {packages: matching(PACKAGE_LABEL), cores: matching(CORE_LABEL)};
-    });
+        devices.push({packages: matching(PACKAGE_LABEL), cores: matching(CORE_LABEL)});
+    }
     return {
         packages: devices.flatMap(({packages}) => packages),
         cores: devices.flatMap(({packages, cores}) => devices.length > 1 && packages.length > 0
@@ -117,13 +118,17 @@ function findCoretempChannels(sysfs) {
  * one per socket.  Their numbers are platform-specific, so match on `type`.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
- * @returns {string[]} Temperature files.
+ * @returns {Promise<string[]>} Temperature files.
  */
-const findPackageThermalZones = sysfs => sysfs.list(THERMAL_ROOT)
-    .filter(entry => /^thermal_zone\d+$/.test(entry))
-    .map(entry => `${THERMAL_ROOT}/${entry}`)
-    .filter(zone => sysfs.readText(`${zone}/type`) === 'x86_pkg_temp')
-    .map(zone => `${zone}/temp`);
+async function findPackageThermalZones(sysfs) {
+    const files = [];
+    for (const entry of await sysfs.list(THERMAL_ROOT)) {
+        if (!/^thermal_zone\d+$/.test(entry)) continue;
+        const zone = `${THERMAL_ROOT}/${entry}`;
+        if (await sysfs.readText(`${zone}/type`) === 'x86_pkg_temp') files.push(`${zone}/temp`);
+    }
+    return files;
+}
 
 /**
  * One temperature channel's three numbers. `create_core_attrs()` builds them from
@@ -133,48 +138,66 @@ const findPackageThermalZones = sysfs => sysfs.list(THERMAL_ROOT)
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string|null} label
  * @param {string} channel  Attribute prefix, e.g. `…/hwmon2/temp2`.
- * @param {number} tccOffsetC
- * @returns {{label: string|null, tempC: number|null,
- *            throttlePointC: number|null, targetC: number|null}}
+ * @param {Promise<number|null>} tccOffset  In degrees; one read, shared by every channel.
+ * @returns {Promise<{label: string|null, tempC: number|null,
+ *            throttlePointC: number|null, targetC: number|null}>}
  */
-function sensorAt(sysfs, label, channel, tccOffsetC) {
-    const tjMaxC = degreesAt(sysfs, `${channel}_crit`);
+async function sensorAt(sysfs, label, channel, tccOffset) {
+    const [tempC, tjMaxC, targetC, tccOffsetC] = await Promise.all([
+        degreesAt(sysfs, `${channel}_input`),
+        degreesAt(sysfs, `${channel}_crit`),
+        degreesAt(sysfs, `${channel}_max`),
+        tccOffset,
+    ]);
     return {
         label,
-        tempC: degreesAt(sysfs, `${channel}_input`),
-        throttlePointC: tjMaxC === null ? null : tjMaxC - tccOffsetC,
-        targetC: degreesAt(sysfs, `${channel}_max`),
+        tempC,
+        throttlePointC: tjMaxC === null ? null : tjMaxC - (tccOffsetC ?? 0),
+        targetC,
     };
 }
 
 /**
+ * Everything is asked for at once: with this many files, waiting for each in turn
+ * costs the shell several times the work.
+ *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {{coreGroups: string[][], cpuDirs: string[], zones: string[],
- *          channels: ReturnType<typeof findCoretempChannels>}} hardware
- * @returns {import('../domain/cpu.js').CpuReading}
+ *          channels: Awaited<ReturnType<typeof findCoretempChannels>>}} hardware
+ * @returns {Promise<import('../domain/cpu.js').CpuReading>}
  */
-function read(sysfs, {coreGroups, cpuDirs, zones, channels}) {
-    const tccOffsetC = sysfs.readInt(TCC_OFFSET) ?? 0;
-    const at = ({label, channel}) => sensorAt(sysfs, label, channel, tccOffsetC);
-    const packages = channels.packages.map(at);
-    const cores = channels.cores.map(at);
+async function read(sysfs, {coreGroups, cpuDirs, zones, channels}) {
+    const tccOffset = sysfs.readInt(TCC_OFFSET);
+    const at = ({label, channel}) => sensorAt(sysfs, label, channel, tccOffset);
+    const countersOf = async dir => {
+        const [episodes, totalMs] = await Promise.all([
+            sysfs.readInt(`${dir}/${THROTTLE_COUNT}`),
+            sysfs.readInt(`${dir}/${THROTTLE_TOTAL_MS}`),
+        ]);
+        return {episodes, totalMs};
+    };
+
+    const [packages, coreTemps, zoneTemps, cores, packageEpisodes] = await Promise.all([
+        Promise.all(channels.packages.map(at)),
+        Promise.all(channels.cores.map(at)),
+        Promise.all(zones.map(async zone => ({tempC: await degreesAt(sysfs, zone)}))),
+        Promise.all(coreGroups.map(siblings => Promise.all(siblings.map(countersOf)))),
+        // Copies of one package event, not a signal per core.
+        Promise.all(cpuDirs.map(dir => sysfs.readInt(`${dir}/${PACKAGE_THROTTLE_COUNT}`))),
+    ]);
     // The panel has room for one temperature.  With several packages it is the
     // one closest to its limit; without any, the core that is.
     const shown = tightestSensor(packages) ?? packages[0]
-        ?? hottestSensor(zones.map(zone => ({tempC: degreesAt(sysfs, zone)})))
-        ?? tightestSensor(cores);
+        ?? hottestSensor(zoneTemps)
+        ?? tightestSensor(coreTemps);
 
     return {
-        cores: coreGroups.map(siblings => siblings.map(dir => ({
-            episodes: sysfs.readInt(`${dir}/${THROTTLE_COUNT}`),
-            totalMs: sysfs.readInt(`${dir}/${THROTTLE_TOTAL_MS}`),
-        }))),
-        // Copies of one package event, not a signal per core.
-        packageEpisodes: cpuDirs.map(dir => sysfs.readInt(`${dir}/${PACKAGE_THROTTLE_COUNT}`)),
+        cores,
+        packageEpisodes,
         packageTempC: shown?.tempC ?? null,
         throttlePointC: shown?.throttlePointC ?? null,
         targetC: shown?.targetC ?? null,
-        coreTemps: cores,
+        coreTemps,
     };
 }
 
@@ -183,12 +206,12 @@ export default {
     name: 'Intel CPU',
     category: 'cpu',
 
-    discover(sysfs) {
-        const coreGroups = findCoreThrottleGroups(sysfs);
-        const channels = findCoretempChannels(sysfs);
+    async discover(sysfs) {
+        const coreGroups = await findCoreThrottleGroups(sysfs);
+        const channels = await findCoretempChannels(sysfs);
         // `x86_pkg_temp` gives a temperature and nothing else: its trip points are
         // the programmable thresholds, not TjMax.
-        const zones = channels.packages.length === 0 ? findPackageThermalZones(sysfs) : [];
+        const zones = channels.packages.length === 0 ? await findPackageThermalZones(sysfs) : [];
         if (coreGroups.length + channels.packages.length + channels.cores.length
             + zones.length === 0) return [];
 

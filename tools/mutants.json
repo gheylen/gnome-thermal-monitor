@@ -70,26 +70,26 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "episodes: sysfs.readInt(`${dir}/${THROTTLE_COUNT}`),",
-    "to": "episodes: sysfs.readInt(`${dir}/${THROTTLE_TOTAL_MS}`),",
+    "from": "sysfs.readInt(`${dir}/${THROTTLE_COUNT}`),\n            sysfs",
+    "to": "sysfs.readInt(`${dir}/${THROTTLE_TOTAL_MS}`),\n            sysfs",
     "describes": "Intel CPU: episode count read from the wrong file"
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "siblings.map(dir => ({",
-    "to": "siblings.slice(0, 1).map(dir => ({",
+    "from": "siblings.map(countersOf)",
+    "to": "siblings.slice(0, 1).map(countersOf)",
     "describes": "Intel CPU: only one sibling read per core"
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "            key: sysfs.readText(`${cpu}/topology/core_cpus_list`)\n                ?? sysfs.readText(`${cpu}/topology/thread_siblings_list`),",
+    "from": "            key: await sysfs.readText(`${cpu}/topology/core_cpus_list`)\n                ?? await sysfs.readText(`${cpu}/topology/thread_siblings_list`),",
     "to": "            key: null,",
     "describes": "Intel CPU: topology never consulted"
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "            key: sysfs.readText(`${cpu}/topology/core_cpus_list`)\n                ?? sysfs.readText(`${cpu}/topology/thread_siblings_list`),",
-    "to": "            key: sysfs.readText(`${cpu}/topology/package_cpus_list`)\n                ?? sysfs.readText(`${cpu}/topology/thread_siblings_list`),",
+    "from": "            key: await sysfs.readText(`${cpu}/topology/core_cpus_list`)\n                ?? await sysfs.readText(`${cpu}/topology/thread_siblings_list`),",
+    "to": "            key: await sysfs.readText(`${cpu}/topology/package_cpus_list`)\n                ?? await sysfs.readText(`${cpu}/topology/thread_siblings_list`),",
     "describes": "Intel CPU: cores grouped by package, so a whole socket is one core"
   },
   {
@@ -100,8 +100,8 @@
   },
   {
     "file": "src/hardware/hwmon.js",
-    "from": "        .filter(device => sysfs.readText(`${device}/name`) === name);",
-    "to": "        .filter(() => true);",
+    "from": "names[i] === name",
+    "to": "true",
     "describes": "hwmon: the driver name is not checked"
   },
   {
@@ -136,26 +136,26 @@
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "    const reason = name => status === 0 ? null : throttleAttribute(`reason_${name}`);",
-    "to": "    const reason = name => throttleAttribute(`reason_${name}`);",
+    "from": "const reason = async name => status === 0 ? null : throttleAttribute(`reason_${name}`);",
+    "to": "const reason = async name => throttleAttribute(`reason_${name}`);",
     "describes": "GPU: xe reason registers read on a GT that reported no limit"
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "    const reason = name => status === 0 ? null : throttleAttribute(`reason_${name}`);",
-    "to": "    const reason = name => status === 1 ? null : throttleAttribute(`reason_${name}`);",
+    "from": "const reason = async name => status === 0 ? null : throttleAttribute(`reason_${name}`);",
+    "to": "const reason = async name => status === 1 ? null : throttleAttribute(`reason_${name}`);",
     "describes": "GPU: xe reasons read only when nothing is limited"
   },
   {
     "file": "src/hardware/gpu-i915.js",
-    "from": "    const reason = name => idle || status === 0 ? null : throttleReason(name);",
-    "to": "    const reason = name => idle ? null : throttleReason(name);",
+    "from": "const reason = async name => idle || status === 0 ? null : throttleReason(name);",
+    "to": "const reason = async name => idle ? null : throttleReason(name);",
     "describes": "GPU: i915 reason files read on a GT that reported no limit"
   },
   {
     "file": "src/hardware/gpu-i915.js",
-    "from": "    const reason = name => idle || status === 0 ? null : throttleReason(name);",
-    "to": "    const reason = name => status === 0 ? null : throttleReason(name);",
+    "from": "const reason = async name => idle || status === 0 ? null : throttleReason(name);",
+    "to": "const reason = async name => status === 0 ? null : throttleReason(name);",
     "describes": "GPU: i915 reason files read on a parked GT, resuming it"
   },
   {
@@ -226,8 +226,8 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "        targetC: degreesAt(sysfs, `${channel}_max`),",
-    "to": "        targetC: degreesAt(sysfs, `${channel}_crit`),",
+    "from": "        degreesAt(sysfs, `${channel}_max`),",
+    "to": "        degreesAt(sysfs, `${channel}_crit`),",
     "describes": "Intel CPU: the trip point read as the thermal target"
   },
   {
@@ -256,8 +256,8 @@
   },
   {
     "file": "src/hardware/gpu-reasons.js",
-    "from": "if (read(attribute) === 1) return label;",
-    "to": "if (read(attribute) === 0) return label;",
+    "from": "values.indexOf(1)",
+    "to": "values.indexOf(0)",
     "describes": "GPU: a cleared thermal flag read as asserted"
   },
   {
@@ -328,14 +328,14 @@
   },
   {
     "file": "src/hardware/gpu-i915.js",
-    "from": "if (sysfs.readInt(frequencyPath(candidate, 'RP0')) > 0) gts.push(candidate);",
+    "from": "if (await sysfs.readInt(frequencyPath(candidate, 'RP0')) > 0) gts.push(candidate);",
     "to": "gts.push(candidate);",
     "describes": "i915: per-GT discovery accepts an unusable ceiling"
   },
   {
     "file": "src/hardware/gpu-i915.js",
-    "from": "if (gts.length === before && sysfs.readInt(frequencyPath(legacy, 'RP0')) > 0)",
-    "to": "if (sysfs.readInt(frequencyPath(legacy, 'RP0')) > 0)",
+    "from": "if (gts.length === before && await sysfs.readInt(frequencyPath(legacy, 'RP0')) > 0)",
+    "to": "if (await sysfs.readInt(frequencyPath(legacy, 'RP0')) > 0)",
     "describes": "i915: legacy fallback no longer per-card"
   },
   {
@@ -346,20 +346,20 @@
   },
   {
     "file": "src/hardware/gpu-i915.js",
-    "from": "    const status = idle ? null : throttleReason('status');",
-    "to": "    const status = throttleReason('status');",
+    "from": "    const status = idle ? null : await throttleReason('status');",
+    "to": "    const status = await throttleReason('status');",
     "describes": "i915: parked GT still woken for its reasons"
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "if (!(sysfs.readInt(`${freqDir}/rp0_freq`) > 0)) continue;",
-    "to": "if (sysfs.readText(`${freqDir}/rp0_freq`) === null) continue;",
+    "from": "if (!(await sysfs.readInt(`${freqDir}/rp0_freq`) > 0)) continue;",
+    "to": "if (await sysfs.readText(`${freqDir}/rp0_freq`) === null) continue;",
     "describes": "Xe: discovery accepts an unusable ceiling"
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "idleStatus.includes('c6')",
-    "to": "idleStatus.includes('c9')",
+    "from": "includes('c6')",
+    "to": "includes('c9')",
     "describes": "Xe: idle state never matches"
   },
   {
@@ -400,8 +400,8 @@
   },
   {
     "file": "src/hardware/npu-intel.js",
-    "from": "const hardwareMaxMhz = sysfs.readInt(`${devicePath}/npu_max_frequency_mhz`);",
-    "to": "const hardwareMaxMhz = sysfs.readInt(`${devicePath}/npu_min_frequency_mhz`);",
+    "from": "'npu_max_frequency_mhz', 'npu_busy",
+    "to": "'npu_min_frequency_mhz', 'npu_busy",
     "describes": "NPU: wrong max-frequency attribute"
   },
   {
@@ -448,14 +448,14 @@
   },
   {
     "file": "src/domain/monitor.js",
-    "from": "const assessed = this.#assessAll(readings, previous, thresholds, undefined);",
+    "from": "const assessed = this.#assessAll(readings, previous, thresholds, () => {});",
     "to": "const assessed = this.#assessAll(readings, previous, thresholds, this.#onError);",
     "describes": "Monitor: reassess re-reports broken components"
   },
   {
     "file": "src/domain/monitor.js",
-    "from": "        const assessed = this.#assessAll(readings, previous, thresholds, undefined);\n",
-    "to": "        const assessed = this.#assessAll(readings, previous, thresholds, undefined);\n        this.#openLinger(assessed.worst);\n",
+    "from": "        const assessed = this.#assessAll(readings, previous, thresholds, () => {});\n",
+    "to": "        const assessed = this.#assessAll(readings, previous, thresholds, () => {});\n        this.#openLinger(assessed.worst);\n",
     "describes": "Monitor: reassess advances the linger clock"
   },
   {
@@ -478,33 +478,9 @@
   },
   {
     "file": "src/domain/discovery.js",
-    "from": "if (claimedIds.has(claimed.id)) {",
-    "to": "if (false) {",
+    "from": "if (components.has(component.id))",
+    "to": "if (false)",
     "describes": "Discovery: duplicate ids allowed"
-  },
-  {
-    "file": "src/domain/discovery.js",
-    "from": "read: () => value.read(),",
-    "to": "read: value.read,",
-    "describes": "Discovery: component methods unbound from their object"
-  },
-  {
-    "file": "src/domain/discovery.js",
-    "from": "        id,\n        title: value.title,",
-    "to": "        id: value.id,\n        title: value.title,",
-    "describes": "Discovery: component id not fixed"
-  },
-  {
-    "file": "src/domain/discovery.js",
-    "from": "    const projection = name => typeof value[name] === 'function'\n        ? {[name]: reading => value[name](reading)}\n        : {};",
-    "to": "    const projection = name => ({[name]: reading => value[name](reading)});",
-    "describes": "Discovery: an absent projection is invented"
-  },
-  {
-    "file": "src/domain/discovery.js",
-    "from": "    if (typeof value.read !== 'function' || typeof value.assess !== 'function')\n        throw new TypeError('read and assess must be functions');\n",
-    "to": "",
-    "describes": "Discovery: malformed component not rejected"
   },
   {
     "file": "src/domain/confidence.js",
@@ -520,8 +496,8 @@
   },
   {
     "file": "src/sysfs/port.js",
-    "from": "list: path => [...list(path)].sort(naturalCompare),",
-    "to": "list: path => [...list(path)],",
+    "from": "[...await list(path)].sort(naturalCompare)",
+    "to": "[...await list(path)]",
     "describes": "Port: natural ordering dropped"
   },
   {
@@ -580,8 +556,8 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "packageEpisodes: cpuDirs.map(dir => sysfs.readInt(`${dir}/${PACKAGE_THROTTLE_COUNT}`)),",
-    "to": "packageEpisodes: cpuDirs.map(dir => sysfs.readInt(`${dir}/${THROTTLE_COUNT}`)),",
+    "from": "sysfs.readInt(`${dir}/${PACKAGE_THROTTLE_COUNT}`)",
+    "to": "sysfs.readInt(`${dir}/${THROTTLE_COUNT}`)",
     "describes": "Intel CPU: package counter read from the core attribute"
   },
   {
@@ -592,19 +568,19 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "            key: sysfs.readText(`${cpu}/topology/core_cpus_list`)\n                ?? sysfs.readText(`${cpu}/topology/thread_siblings_list`),",
-    "to": "            key: sysfs.readText(`${cpu}/topology/core_cpus_list`),",
+    "from": "            key: await sysfs.readText(`${cpu}/topology/core_cpus_list`)\n                ?? await sysfs.readText(`${cpu}/topology/thread_siblings_list`),",
+    "to": "            key: await sysfs.readText(`${cpu}/topology/core_cpus_list`),",
     "describes": "Intel CPU: a pre-5.3 kernel's sibling list ignored, losing all grouping"
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "            key: sysfs.readText(`${cpu}/topology/core_cpus_list`)\n                ?? sysfs.readText(`${cpu}/topology/thread_siblings_list`),",
-    "to": "            key: sysfs.readText(`${cpu}/topology/thread_siblings_list`)\n                ?? sysfs.readText(`${cpu}/topology/core_cpus_list`),",
+    "from": "            key: await sysfs.readText(`${cpu}/topology/core_cpus_list`)\n                ?? await sysfs.readText(`${cpu}/topology/thread_siblings_list`),",
+    "to": "            key: await sysfs.readText(`${cpu}/topology/thread_siblings_list`)\n                ?? await sysfs.readText(`${cpu}/topology/core_cpus_list`),",
     "describes": "Intel CPU: the deprecated sibling-list name preferred over the current one"
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "    if (isSuspended(sysfs, devicePath))\n",
+    "from": "    if (await isSuspended(sysfs, devicePath))\n",
     "to": "    if (false)\n",
     "describes": "Xe: a suspended device is woken anyway"
   },
@@ -616,8 +592,8 @@
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "rp0Mhz: frequency('rp0'), // guard-free; safe on a suspended device",
-    "to": "rp0Mhz: null,",
+    "from": "rp0Mhz: await frequency('rp0'), // guard-free",
+    "to": "rp0Mhz: null, // guard-free",
     "describes": "Xe: the guard-free ceiling is thrown away"
   },
   {
@@ -643,12 +619,6 @@
     "from": "        return {level: Confidence.UNKNOWN, summary: 'No data', detail: frequencyText(reading)};\n\n    // Both drivers initialise",
     "to": "        return {level: Confidence.UNKNOWN, summary: 'No data', detail: ''};\n\n    // Both drivers initialise",
     "describes": "GPU: a readable frequency is hidden when the ceiling is missing"
-  },
-  {
-    "file": "src/domain/monitor.js",
-    "from": "        if (typeof now !== 'function')\n            throw new TypeError('Monitor requires a monotonic clock: {now: () => number}');\n",
-    "to": "",
-    "describes": "Monitor: the clock is optional again"
   },
   {
     "file": "src/log.js",
@@ -742,8 +712,8 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "const tjMaxC = degreesAt(sysfs, `${channel}_crit`);",
-    "to": "const tjMaxC = degreesAt(sysfs, `${channel}_max`);",
+    "from": "        degreesAt(sysfs, `${channel}_crit`),\n",
+    "to": "        degreesAt(sysfs, `${channel}_max`),\n",
     "describes": "Intel CPU: a core's trip point read from its target attribute"
   },
   {
@@ -814,14 +784,14 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "({tempC: degreesAt(sysfs, zone)})",
-    "to": "({tempC: degreesAt(sysfs, zone), throttlePointC: 100})",
+    "from": "({tempC: await degreesAt(sysfs, zone)})",
+    "to": "({tempC: await degreesAt(sysfs, zone), throttlePointC: 100})",
     "describes": "Intel CPU: a throttle point invented on the thermal-zone path"
   },
   {
     "file": "src/hardware/cpu-amd.js",
-    "from": "throttlePointC: degreesAt(sysfs, `${channel}_crit`),",
-    "to": "throttlePointC: degreesAt(sysfs, `${channel}_max`),",
+    "from": "throttlePointC: await degreesAt(sysfs, `${channel}_crit`),",
+    "to": "throttlePointC: await degreesAt(sysfs, `${channel}_max`),",
     "describes": "AMD CPU: the throttle point read from k10temp's fixed _max"
   },
   {
@@ -850,14 +820,14 @@
   },
   {
     "file": "src/domain/monitor.js",
-    "from": "                    packageThrottlePointC:\n                        component.throttlePointC?.(readings[i]) ?? null,",
-    "to": "                    packageThrottlePointC: null,",
+    "from": "packageThrottlePointC: component.throttlePointC?.(readings[i]) ?? null,",
+    "to": "packageThrottlePointC: null,",
     "describes": "Monitor: the trip point never reaches the rules"
   },
   {
     "file": "src/domain/monitor.js",
-    "from": "                if (tempC === null || tempC === undefined) continue;",
-    "to": "                if (tempC === undefined) continue;",
+    "from": "            if (packageTempC === null) continue;\n",
+    "to": "",
     "describes": "Monitor: a null temperature offer stops the search"
   },
   {
@@ -865,18 +835,6 @@
     "from": "            throttlePointC: reading => reading?.throttlePointC ?? null,",
     "to": "            throttlePointC: () => null,",
     "describes": "Intel CPU: the trip point is not offered to the other rules"
-  },
-  {
-    "file": "src/domain/discovery.js",
-    "from": "        ...projection('throttlePointC'),",
-    "to": "",
-    "describes": "Discovery: the trip-point projection is dropped in transit"
-  },
-  {
-    "file": "src/domain/discovery.js",
-    "from": "    const projection = name => typeof value[name] === 'function'\n        ? {[name]: reading => value[name](reading)}\n        : {};",
-    "to": "    const projection = name => typeof value[name] === 'function'\n        ? {[name]: value[name]}\n        : {};",
-    "describes": "Discovery: a projection is unbound from its object"
   },
   {
     "file": "src/domain/confidence.js",
@@ -910,21 +868,15 @@
   },
   {
     "file": "src/hardware/hwmon.js",
-    "from": "            channel: `${device}/${file.slice(0, -'_label'.length)}`,",
-    "to": "            channel: `${device}/${file}`,",
+    "from": "channel: `${device}/${file.slice(0, -'_label'.length)}`,",
+    "to": "channel: `${device}/${file}`,",
     "describes": "hwmon: the channel keeps the _label suffix"
   },
   {
     "file": "src/hardware/hwmon.js",
-    "from": "        .filter(file => /^temp\\d+_label$/.test(file))",
-    "to": "        .filter(file => file.endsWith('_label'))",
+    "from": ".filter(file => /^temp\\d+_label$/.test(file))",
+    "to": ".filter(file => file.endsWith('_label'))",
     "describes": "hwmon: a non-temperature channel returned as a temperature one"
-  },
-  {
-    "file": "src/hardware/hwmon.js",
-    "from": "    const millidegrees = path !== null ? sysfs.readInt(path) : null;",
-    "to": "    const millidegrees = sysfs.readInt(path);",
-    "describes": "hwmon: a null path is read rather than answered"
   },
   {
     "file": "eslint.config.js",
@@ -955,8 +907,8 @@
   {
     "file": "src/sysfs/gio.js",
     "suite": "gjs",
-    "from": "    } catch {\n        return null; // absent, unreadable, a directory, or not valid UTF-8\n    }",
-    "to": "    } catch {\n        return ''; // absent, unreadable, a directory, or not valid UTF-8\n    }",
+    "from": "            return decoder.decode(bytes).trim();\n        } catch {\n            return null;",
+    "to": "            return decoder.decode(bytes).trim();\n        } catch {\n            return '';",
     "describes": "Gio: an unreadable file is an empty string rather than missing data"
   },
   {
@@ -1010,8 +962,8 @@
   },
   {
     "file": "src/hardware/gpu-amd.js",
-    "from": "            throttlePointC: degreesAt(sysfs, `${channel}_crit`),",
-    "to": "            throttlePointC: degreesAt(sysfs, `${channel}_emergency`),",
+    "from": "            throttlePointC: await degreesAt(sysfs, `${channel}_crit`),",
+    "to": "            throttlePointC: await degreesAt(sysfs, `${channel}_emergency`),",
     "describes": "AMD GPU: the ASIC shutdown point read as the throttle point"
   },
   {
@@ -1027,12 +979,6 @@
     "describes": "GPU temperature: the clock is never shown"
   },
   {
-    "file": "src/domain/monitor.js",
-    "from": "    && typeof value.level === 'string'\n    && typeof value.summary === 'string'\n    && typeof value.detail === 'string';",
-    "to": "    && typeof value.level === 'string';",
-    "describes": "Monitor: a verdict with no wording is accepted and drawn"
-  },
-  {
     "file": "tools/check-package.mjs",
     "from": "        if (ENTRY_POINTS.includes(name)) continue;",
     "to": "        if (true) continue;",
@@ -1046,25 +992,25 @@
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "currentMhz: actualMhz ?? frequency('cur'),",
-    "to": "currentMhz: frequency('cur'),",
+    "from": "currentMhz: actualMhz ?? requestedMhz,",
+    "to": "currentMhz: requestedMhz,",
     "describes": "Xe: the requested clock shown as the actual one"
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "currentMhz: actualMhz ?? frequency('cur'),",
+    "from": "currentMhz: actualMhz ?? requestedMhz,",
     "to": "currentMhz: actualMhz,",
     "describes": "Xe: no fallback when the actual clock is unreadable"
   },
   {
     "file": "src/hardware/gpu-i915.js",
-    "from": "currentMhz: actualMhz ?? frequency('cur'),",
-    "to": "currentMhz: frequency('cur'),",
+    "from": "currentMhz: actualMhz ?? requestedMhz,",
+    "to": "currentMhz: requestedMhz,",
     "describes": "i915: the requested clock shown as the actual one"
   },
   {
     "file": "src/hardware/gpu-i915.js",
-    "from": "currentMhz: actualMhz ?? frequency('cur'),",
+    "from": "currentMhz: actualMhz ?? requestedMhz,",
     "to": "currentMhz: actualMhz,",
     "describes": "i915: no fallback when the actual clock is unreadable"
   },
@@ -1130,7 +1076,7 @@
   },
   {
     "file": "src/hardware/gpu-amd.js",
-    "from": "if (isSuspended(sysfs, `${device}/device`))",
+    "from": "if (await isSuspended(sysfs, `${device}/device`))",
     "to": "if (false)",
     "describes": "AMD GPU: a suspended card is woken anyway"
   },
@@ -1142,7 +1088,7 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "        ?? tightestSensor(cores);",
+    "from": "        ?? tightestSensor(coreTemps);",
     "to": ";",
     "describes": "Intel CPU: no temperature without a package sensor"
   },
@@ -1154,8 +1100,8 @@
   },
   {
     "file": "src/domain/discovery.js",
-    "from": "components: distinctTitles(components)",
-    "to": "components",
+    "from": "components: distinctTitles([...components.values()])",
+    "to": "components: [...components.values()]",
     "describes": "Discovery: two GPUs share one title"
   },
   {
@@ -1190,7 +1136,7 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "tjMaxC === null ? null : tjMaxC - tccOffsetC",
+    "from": "tjMaxC - (tccOffsetC ?? 0)",
     "to": "tjMaxC",
     "describes": "Intel CPU: a lowered throttle point ignored"
   },
@@ -1211,5 +1157,43 @@
     "from": "reading.throttled === 0 ? 'no limit active' : ",
     "to": "",
     "describes": "GPU: a power limit suspected although the driver rules it out"
+  },
+  {
+    "file": "src/hardware/gpu-xe.js",
+    "from": "if (await isSuspended(",
+    "to": "if (isSuspended(",
+    "describes": "Xe: a forgotten await makes every GPU look asleep"
+  },
+  {
+    "file": "src/hardware/gpu-amd.js",
+    "from": "if (await isSuspended(",
+    "to": "if (isSuspended(",
+    "describes": "AMD GPU: a forgotten await makes every card look asleep"
+  },
+  {
+    "file": "src/domain/discovery.js",
+    "from": "return await driver.discover(sysfs);",
+    "to": "return driver.discover(sysfs);",
+    "describes": "Discovery: a rejecting backend takes the others with it"
+  },
+  {
+    "file": "src/domain/monitor.js",
+    "from": "return await component.read();",
+    "to": "return component.read();",
+    "describes": "Monitor: a rejecting component takes the others with it"
+  },
+  {
+    "file": "src/sysfs/gio.js",
+    "from": "} while (batch.length > 0);",
+    "to": "} while (false);",
+    "describes": "Gio: a long directory is cut off after one batch",
+    "suite": "gjs"
+  },
+  {
+    "file": "src/sysfs/gio.js",
+    "from": "load_contents_async(cancellable)",
+    "to": "load_contents_async(null)",
+    "describes": "Gio: a read that cannot be cancelled",
+    "suite": "gjs"
   }
 ]
