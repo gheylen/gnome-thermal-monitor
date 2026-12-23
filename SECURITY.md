@@ -2,9 +2,8 @@
 
 ## Supported versions
 
-Nothing has been released yet, so `main` is the supported version: build from
-source and reproduce against the current commit. Once there is a release, only
-the latest one receives fixes.
+Only the latest release receives fixes. Until there is one, that is `main`: build
+from source and reproduce against the current commit.
 
 ## Reporting a vulnerability
 

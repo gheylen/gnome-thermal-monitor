@@ -118,10 +118,11 @@ polling back on for a panel that is not on screen, and `test/release.test.js`
 pins the absence.
 
 For the idle case, pausing would lose no CPU event, because those counters are
-cumulative; a GPU flag that came and went would be missed. It is not done because the lever is not a stable one: the idle monitor and
-`Main.screenShield` are shell internals rather than documented extension API,
-and their shape has moved between releases. The
-saving left over, on an idle and unlocked machine, does not justify it.
+cumulative; a GPU flag that came and went would be missed. It is not done
+because the lever is not a stable one: the idle monitor and `Main.screenShield`
+are shell internals rather than documented extension API, and their shape has
+moved between releases. The saving left over, on an idle and unlocked machine,
+does not justify it.
 
 ### The thermal-zone fallback has no throttle point
 A machine without `coretemp` falls back to the `x86_pkg_temp` thermal zone for
@@ -193,8 +194,8 @@ has.
 `gschemas.compiled` from the zip: extensions.gnome.org recompiles schemas
 itself, and its review guidelines ask submissions not to carry files they do not
 need in order to function. The `.gschema.xml` source is required and is
-included. Installing straight from the zip by hand therefore needs one
-`glib-compile-schemas` run; `make install` does it for you.
+included. `gnome-extensions install` compiles it, and so does `make install`; only
+unpacking the zip by hand leaves that to you.
 
 ### A reassessment may close a linger window, though it opens none
 `Monitor.reassess()` re-answers the last poll against new thresholds and is
@@ -225,7 +226,8 @@ ceremony for no gain.
 
 ### GPU idle detection matches the C6 substring, not an exact state list
 `src/hardware/gpu-xe.js` treats any `gtidle/idle_status` containing `c6` as
-parked, which matches the driver's `gt-c6` without pinning the exact string. If the xe driver renames those
-states, this degrades to "not idle" — a `LOW` verdict rather than `IDLE`, which
-is wrong but not alarming. Pinning the exact set would need the kernel's own
-list, which is not published as a stable sysfs ABI.
+parked, which matches the driver's `gt-c6` without pinning the exact string. If
+the xe driver renames those states, this degrades to "not idle" — a `LOW`
+verdict rather than `IDLE`, which is wrong but not alarming. Pinning the exact
+set would need the kernel's own list, which is not published as a stable sysfs
+ABI.

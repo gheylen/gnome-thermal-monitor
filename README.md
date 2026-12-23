@@ -26,8 +26,9 @@ hardware *did* throttle, and how many degrees are left before it will.
 | | **Idle** | The component is powered down. |
 | | **No data** | A sensor is missing or unreadable. |
 
-In the panel only *Throttled* is filled, because the hardware itself reported it. An
-outline is a warning. The temperature is that of the CPU package. Click for the details of each component.
+In the panel only *Throttled* is filled, because the hardware itself reported
+it. An outline is a warning. The temperature is that of the CPU package. Click
+for the details of each component.
 
 ## Supported hardware
 

@@ -18,9 +18,10 @@ First release, for GNOME Shell 46 to 51.
 - A popup with one row per component: its state, its reading, and the reason.
 - Headroom measured against each sensor's own throttle point, not a fixed
   temperature.
-- Support for Intel CPUs (`coretemp`, `thermal_throttle`), GPUs (`xe`, `i915`) and
+- Support for Intel CPUs (`coretemp`, `thermal_throttle`), GPUs (`xe`) and
   NPUs (`intel_vpu`).
-- Experimental support for AMD CPUs (`k10temp`) and GPUs (`amdgpu`).
+- Experimental support for Intel GPUs on `i915`, and for AMD CPUs (`k10temp`) and
+  GPUs (`amdgpu`).
 - Notifications when throttling begins, off by default, with a minimum interval.
 - Settings for custom warning temperatures, the update interval, how long
   throttling stays visible, hiding the temperature or the whole indicator, and a
@@ -29,7 +30,7 @@ First release, for GNOME Shell 46 to 51.
 
 ### Known limitations
 
-- AMD support has not been tried on the hardware.
+- AMD support and the `i915` driver have not been tried on the hardware.
 - CPU throttling has been observed on one machine, an Intel Core Ultra 7 268V. GPU
   throttling has not been observed yet.
 - English only.

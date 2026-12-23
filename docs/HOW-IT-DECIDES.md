@@ -46,9 +46,9 @@ shows. The panel shows the package temperature: of several sockets the one close
 its limit, and on a CPU without a package sensor its closest core.
 
 *Warm* starts 10 °C below the throttle point. The kernel draws the line in the
-same place: `therm_throt.c` counts a throttle that begins further away, but treats it
-as a spike and does not time it. On a CPU that publishes a target temperature below its throttle point,
-passing that target is also *Warm*.
+same place: `therm_throt.c` counts a throttle that begins further away, but
+treats it as a spike and does not time it. On a CPU that publishes a target
+temperature below its throttle point, passing that target is also *Warm*.
 
 Custom temperatures, off by default, are compared with the package temperature,
 or on an AMD GPU with the sensor closest to its limit. The worse of the two

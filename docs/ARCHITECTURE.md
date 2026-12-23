@@ -161,7 +161,8 @@ reason. Nothing imports across at runtime — these are types — so there is no
 cycle to break, only a direction to keep straight.
 
 **The context is a value, not a mutable bag.** Components expose an optional
-`temperatureC(reading)` projection, and the Monitor builds the context from it. Nothing mutates anything it does not own.
+`temperatureC(reading)` projection, and the Monitor builds the context from it.
+Nothing mutates anything it does not own.
 
 **Nothing in the read path throws.** The port returns `null` and `[]`; the
 adapters return readings full of `null`; the rules answer `UNKNOWN`. The Monitor

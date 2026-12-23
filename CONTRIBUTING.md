@@ -148,12 +148,13 @@ Three principles to preserve:
 - **Never throw from `discover()` or `read()`.** The Sysfs port returns `null`
   and `[]` on any failure; pass that through as missing data. This code runs
   inside the compositor, and an exception here is the user's whole desktop.
-- **Be honest about confidence.** `CONFIRMED` means the hardware itself said so —
-  the CPU's thermal (TCC) event counter, or a GPU's PROCHOT reason flag.
-  Temperature caps at `HIGH`, frequency at `LOW`, and the NPU,
-  which publishes neither a signal nor a temperature, never rises above `LOW`. Overstating certainty is the one bug
-  this project cannot have, and that includes the words: the two signals above
-  are named differently because they measure different things.
+- **Be honest about confidence.** `CONFIRMED` means the hardware itself said so
+  — the CPU's thermal (TCC) event counter, or a GPU's PROCHOT reason flag.
+  Temperature caps at `HIGH`, frequency at `LOW`, and the NPU, which publishes
+  neither a signal nor a temperature, never rises above `LOW`. Overstating
+  certainty is the one bug this project cannot have, and that includes the
+  words: the two signals above are named differently because they measure
+  different things.
 - **Give every component a globally unique id**, shaped
   `<category>:<driver>[:<index>]`. Discovery refuses duplicates.
 
