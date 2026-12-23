@@ -20,7 +20,8 @@ gnome-extensions enable thermal-throttle-monitor@gheylen.github.io
 ```
 
 Requires Node 22 or later. `make test-gjs` and `make schema` additionally need
-`gjs` and `glib-compile-schemas` (Debian/Ubuntu: `gjs libglib2.0-bin`).
+`gjs` and `glib-compile-schemas`, and `make pack` needs `zip` and `unzip`
+(Debian/Ubuntu: `gjs libglib2.0-bin zip unzip`).
 
 `.claude/hooks/session-start.sh` installs all of that automatically in a Claude
 Code on the web session, and does nothing on a local checkout.
@@ -28,10 +29,11 @@ Code on the web session, and does nothing on a local checkout.
 ## Before opening a pull request
 
 ```bash
-make check       # everything CI runs: lint, test, test-gjs, pins, pack
+make check       # the offline gate: lint, test, test-gjs, pins, pack
 ```
 
-CI runs that gate and then `make verify-pins`. Some checks need more than a
+CI runs that gate, `make verify-pins` and `make test-prefs`, plus CodeQL and a
+secret scan. Some checks need more than a
 terminal, so run them when you touch what they cover:
 
 ```bash
@@ -148,8 +150,8 @@ Three principles to preserve:
   inside the compositor, and an exception here is the user's whole desktop.
 - **Be honest about confidence.** `CONFIRMED` means a hardware counter said so —
   the CPU's thermal (TCC) event counter, or a GPU's PROCHOT reason flag.
-  Inference from frequency or temperature caps at `HIGH`, and hardware with no
-  throttle signal at all caps lower still. Overstating certainty is the one bug
+  Inference from frequency or temperature caps at `HIGH`, and the NPU,
+  which publishes neither a signal nor a temperature, never rises above `LOW`. Overstating certainty is the one bug
   this project cannot have, and that includes the words: the two counters above
   are named differently because they measure different things.
 - **Give every component a globally unique id**, shaped
@@ -168,8 +170,7 @@ Then break it on purpose. `make mutate` applies every defect in
 `tools/mutants.json` and requires the suite to catch each one; add the mutant
 that breaks your rule and watch it go red before trusting the test. A mutant
 that survives is a gap, and one whose anchor no longer matches the source fails
-the run too — a check that silently stopped checking is the failure mode this
-project keeps finding in itself.
+the run too.
 
 If you have hardware that is not in the
 [list of tested machines](docs/HOW-IT-DECIDES.md#tested-on), the most useful thing

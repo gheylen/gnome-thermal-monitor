@@ -27,6 +27,7 @@ import {assessHeadroom, tightestSensor} from './temperature.js';
 
 /**
  * @typedef {object} GpuTemperatureReading
+ * @property {boolean} idle  The card is suspended, and was not woken to be read.
  * @property {import('./temperature.js').Sensor[]} sensors
  *   One per labelled hwmon channel — "edge", "junction", "mem".
  * @property {number|null} currentMhz  The gfx clock, where the driver says.
@@ -51,21 +52,34 @@ export function assessGpuTemperature(reading, _previous, {thresholds}) {
     if (!reading)
         return {level: Confidence.UNKNOWN, summary: 'No data', detail: ''};
 
-    const tightest = tightestSensor(reading.sensors);
-    const clock = reading.currentMhz !== null ? `${reading.currentMhz} MHz` : null;
+    if (reading.idle)
+        return {level: Confidence.IDLE, summary: 'Idle', detail: 'Suspended'};
 
-    if (tightest === null)
+    const clock = reading.currentMhz !== null ? `${reading.currentMhz} MHz` : null;
+    const tightest = tightestSensor(reading.sensors);
+    // An APU publishes no trip point, which leaves its hottest channel to show.
+    const shown = tightest ?? hottest(reading.sensors);
+    if (shown === null)
         return {level: Confidence.UNKNOWN, summary: 'No data', detail: clock ?? ''};
 
     // The panel's temperature is the CPU's, so a GPU channel is a sensor the
     // user cannot see and its summary carries its own reading — the same reason
     // a named core's line does in the CPU rule.
-    const summary = `${tightest.tempC}°C`;
+    const summary = `${shown.tempC}°C`;
 
     // The preference is judged against this GPU's own tightest channel rather
     // than against the panel number, because unlike the CPU there is no panel
     // number for it. "Tell me at 88°C" is then a statement about a temperature
     // this section is already showing.
-    const {level, clauses} = assessHeadroom(tightest, tightest.tempC, thresholds);
-    return {level, summary, detail: [...clauses, clock].filter(Boolean).join(' — ')};
+    const {level, clauses} = assessHeadroom(tightest, shown.tempC, thresholds);
+    const unjudged = tightest === null ? 'No throttle point published' : null;
+    return {level, summary, detail: [unjudged, ...clauses, clock].filter(Boolean).join(' — ')};
 }
+
+/**
+ * @param {import('./temperature.js').Sensor[]} sensors
+ * @returns {import('./temperature.js').Sensor|null}
+ */
+const hottest = sensors => sensors
+    .filter(({tempC}) => tempC !== null)
+    .reduce((best, sensor) => best === null || sensor.tempC > best.tempC ? sensor : best, null);

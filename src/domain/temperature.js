@@ -9,11 +9,6 @@
 // much room is left and how worried to be about it. `coretemp` supplies it per
 // core and per package, `k10temp` supplies it once, and `amdgpu` supplies it per
 // edge/junction/memory channel. None of that is knowledge this module needs.
-//
-// It lives here rather than in `src/domain/cpu.js` because the second driver to
-// want it proved it was never a CPU rule. What stayed behind in cpu.js is the
-// part that genuinely is one: the throttle counters, and what TCC activation
-// means.
 
 import {Confidence, isWorse, worstOf} from './confidence.js';
 

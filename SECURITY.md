@@ -15,12 +15,8 @@ Use **GitHub private vulnerability reporting**: open the
 and submit a private report. It reaches the maintainer, nobody else can read it,
 and the fix and the advisory are drafted in the same place.
 
-There is deliberately no email address here. The address on this project's
-commits is a GitHub `noreply` one, which exists so the author is identified
-without publishing a mailbox — mail sent to it does not arrive anywhere. If you
-cannot use private reporting, open a public issue that says only that you have a
-security report and nothing about the vulnerability itself, and you will be given
-a channel.
+If you cannot use private reporting, open a public issue that says only that you
+have a security report, and you will be given a channel.
 
 Please include:
 
@@ -48,7 +44,7 @@ The most relevant security properties are therefore input-handling robustness �
 a malformed or unexpected `sysfs` value must never crash the shell — and
 supply-chain integrity of the build and release pipeline.
 
-Both are checked rather than asserted. Every value read from `sysfs` is parsed
+Every value read from `sysfs` is parsed
 strictly, and the test suite drives the hardware adapters against absent,
 empty, unreadable, and malformed inputs (`test/hardware/`, `test/sysfs/`)
 as well as against a real filesystem under GJS (`test/gjs/`). The rules are
@@ -62,5 +58,5 @@ that is a mutable tag or carries no version comment. `make verify-pins` goes
 further and resolves each SHA against its upstream repository, checking that the
 comment beside it names a tag really pointing at that commit; CI runs that too,
 after `make check`, so a pin that stopped resolving is found on the pull request
-rather than by whoever next opens one. CodeQL, Dependabot, and a secret scan run
-on every change.
+rather than by whoever next opens one. CodeQL and a secret scan run on
+every change, and Dependabot proposes updates weekly.

@@ -12,8 +12,8 @@ First release, for GNOME Shell 46 to 51.
 
 ### Added
 
-- A panel indicator that separates throttling from heat. A filled red pill means a
-  hardware counter recorded a throttle; an outline means a temperature or a driver
+- A panel indicator that separates throttling from heat. A filled red pill means the
+  hardware reported a throttle; an outline means a temperature or a driver
   flag suggests one.
 - A popup with one row per component: its state, its reading, and the reason.
 - Headroom measured against each sensor's own throttle point, not a fixed

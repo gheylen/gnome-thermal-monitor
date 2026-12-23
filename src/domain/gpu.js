@@ -17,8 +17,7 @@
 //      — so a max below RP0 says somebody asked for less, which is the opposite
 //      of the hardware deciding to throttle.  It never exceeds LOW, which means
 //      a GPU verdict is CONFIRMED, HIGH, IDLE, UNKNOWN or LOW and never MEDIUM:
-//      unlike the CPU, a GPU publishes no distance-to-trip-point to be
-//      "approaching" anything with.
+//      these drivers publish no distance to a trip point.
 
 import {Confidence} from './confidence.js';
 
@@ -113,7 +112,7 @@ function assessFrequency(reading) {
     if (currentMhz === null)
         return {level: Confidence.UNKNOWN, summary: 'No data', detail: frequencyText(reading)};
 
-    if (currentMhz !== null && currentMhz < rp0Mhz * BELOW_MAX_RATIO)
+    if (currentMhz < rp0Mhz * BELOW_MAX_RATIO)
         return {
             level: Confidence.LOW,
             summary: 'Below maximum',

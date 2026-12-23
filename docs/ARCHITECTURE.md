@@ -35,7 +35,7 @@ Everything points inwards. An inner layer never knows what is outside it.
                     └──────────────────────────────────────────┘
 ```
 
-Four consequences, and they are the whole point:
+In practice:
 
 - **Nothing under `src/` imports `extension.js` or `prefs.js`.** They are the
   outermost layer, and both hold something an inner one would like — the live
@@ -83,7 +83,7 @@ against the working tree rather than the artifact.
 | `src/sysfs/port.js` | The port contract, strict integer parsing, and the natural ordering guarantee. |
 | `src/sysfs/gio.js` | The production port, built on `Gio.File`. Never throws. |
 | `src/hardware/*.js` | Discovery and reading for one kernel driver. Owns sysfs paths and nothing else. |
-| `src/hardware/hwmon.js` | The hwmon layout both CPU backends share: find a device by driver name, pair a `tempN_label` with the attributes beside it, convert millidegrees. Knows no chip. |
+| `src/hardware/hwmon.js` | The hwmon layout the CPU and AMD GPU backends share: find a device by driver name, pair a `tempN_label` with the attributes beside it, convert millidegrees. Knows no chip. |
 | `src/hardware/index.js` | The registry: `DRIVERS` and `CATEGORY_WARNINGS`. |
 | `src/presentation.js` | State names, CSS class names, the panel label, the accessible names, popup rows, the linger note, the notification's title and body. |
 | `src/log.js` | The only module allowed to write to the journal. |
@@ -93,7 +93,7 @@ against the working tree rather than the artifact.
 ## A poll, end to end
 
 1. `extension.js`'s timer fires and builds a `Thresholds` from the two GSettings
-   integers, which orders them whichever way round they were stored.
+   integers, or takes `NO_THRESHOLDS` while custom temperatures are off.
 2. `Monitor.poll()` calls `read()` on every component. Each one reaches sysfs
    through the injected port; a throw is caught and isolated to that component.
 3. Any component offering a `temperatureC` projection contributes the CPU

@@ -19,23 +19,24 @@ hardware *did* throttle, and how many degrees are left before it will.
 
 | Panel | State | Meaning |
 |---|---|---|
-| ![Filled red pill](assets/panel-throttled.png) | **Throttled** | A hardware counter recorded thermal throttling. The number in brackets is how many CPU cores. Stays up for a while afterwards, so a short burst is not missed. |
+| ![Filled red pill](assets/panel-throttled.png) | **Throttled** | The hardware reported that it throttled itself. The number in brackets is how many CPU cores. Stays up for a while afterwards, so a short burst is not missed. |
 | ![Orange outline](assets/panel-hot.png) | **Hot** | A sensor is at its throttle point, a GPU reports a thermal limit, or a custom temperature was reached. |
 | ![Amber outline](assets/panel-warm.png) | **Warm** | Within 10 °C of the throttle point, or at a custom temperature. |
 | ![Plain text](assets/panel-nominal.png) | **Nominal** | Nothing thermal to report. |
 | | **Idle** | The component is powered down. |
 | | **No data** | A sensor is missing or unreadable. |
 
-A filled pill is always a measurement and an outline is always an inference. The
-temperature is that of the CPU package. Click for the details of each component.
+In the panel only *Throttled* is filled, because the hardware itself reported it. An
+outline is a warning. The temperature is that of the CPU package. Click for the details of each component.
 
 ## Supported hardware
 
 | Component | Driver | Can report *Throttled* | |
 |---|---|---|---|
 | Intel CPU | `coretemp`, `thermal_throttle` | Yes, per core and package | |
-| Intel GPU | `xe`, `i915` | Yes, from the driver's PROCHOT flag | |
-| Intel NPU | `intel_vpu`, Linux 6.8 or later | No, the hardware does not publish it | |
+| Intel GPU | `xe` | Yes, from the driver's PROCHOT flag | |
+| Intel GPU | `i915` | Gen 11 and later, from the driver's PROCHOT flag | Experimental |
+| Intel NPU | `intel_vpu`, Linux 6.15 or later | No, the hardware does not publish it | |
 | AMD CPU | `k10temp` | No, up to *Hot* | Experimental |
 | AMD GPU | `amdgpu` | No, up to *Hot* | Experimental |
 
@@ -49,8 +50,10 @@ The extension needs no root access, runs no other programs, and uses no network.
 
 ## Install
 
+Tested on GNOME Shell 51; 46 to 50 are supported according to their source.
+
 Not on extensions.gnome.org yet. From source, with `make` and
-`glib-compile-schemas` installed:
+`glib-compile-schemas` installed (`libglib2.0-bin` on Debian and Ubuntu):
 
 ```bash
 git clone https://github.com/gheylen/gnome-thermal-monitor
@@ -98,11 +101,11 @@ gjs -m test/gjs/smoke.gjs.js
 |---|---|
 | CPU shows no data | `sudo modprobe coretemp` (Intel) or `sudo modprobe k10temp` (AMD) |
 | No GPU section | `lspci -k` should list `xe`, `i915` or `amdgpu` as the driver in use |
-| No NPU section | `sudo modprobe intel_vpu` |
+| No NPU section | Needs Linux 6.15 or later, then `sudo modprobe intel_vpu` |
 | Anything else | `journalctl -b /usr/bin/gnome-shell \| grep ThermalThrottleMonitor` |
 
 Still wrong? [Open an issue](https://github.com/gheylen/gnome-thermal-monitor/issues/new/choose)
-with the output of the command above.
+with the output of `gjs -m test/gjs/smoke.gjs.js`.
 
 ## More
 

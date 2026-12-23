@@ -5,7 +5,7 @@
 //
 // A verdict is not "the component is throttling"; it is "here is how certain we
 // are that it is, and why".  That honesty is the whole point of the project: a
-// kernel PROCHOT counter is proof, a capped frequency is a hint, and the panel
+// thermal event counter is proof, a capped frequency is a hint, and the panel
 // must not present the second as the first.
 //
 // This module owns the vocabulary and its ordering.  It knows nothing about
@@ -28,9 +28,7 @@ export const Confidence = Object.freeze({
     HIGH: 'high',
     /**
      * A measured distance rather than a fact: a sensor within 10 °C of its own
-     * trip point, or a custom temperature the user set. In
-     * practice only the CPU reaches it — a GPU publishes no distance to a trip
-     * point, so it has nothing to be approaching.
+     * trip point, or a custom temperature the user set.
      */
     MEDIUM: 'medium',
     /**

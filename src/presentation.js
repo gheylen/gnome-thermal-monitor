@@ -158,7 +158,7 @@ export function panelAccessibleName(snapshot) {
  * @returns {string} '' when the panel needs no explaining.
  */
 export const lingerNote = snapshot =>
-    isLingering(snapshot) ? 'Throttled moments ago, now recovered' : '';
+    isLingering(snapshot) ? 'Throttled recently, but not since the last check' : '';
 
 /**
  * The heading for one component's popup section.
@@ -216,16 +216,19 @@ export function componentRow({title, level, summary, detail}) {
 export function throttleNotification({components}) {
     const culprit = (components ?? []).find(component => isThrottling(component.level));
     return {
-        title: 'Thermal throttling detected',
+        title: 'Throttling detected',
         body: culprit
             ? `${sectionTitle(culprit.title)}: ${culprit.detail || culprit.summary}`
-            : 'A component is thermally throttling.',
+            : 'A component is throttling.',
     };
 }
 
 /**
  * Whether a poll deserves a notification: throttling began, and the last one was
  * long enough ago.  A machine that throttles in bursts begins again every minute.
+ *
+ * Both times are wall-clock, since the monotonic clock stops while the machine
+ * sleeps.  A clock that was set back must not silence notifications.
  *
  * @param {import('./domain/monitor.js').Snapshot} snapshot
  * @param {number|null} lastNotifiedMs  Null when none was sent yet.
@@ -234,4 +237,5 @@ export function throttleNotification({components}) {
  * @returns {boolean}
  */
 export const notificationDue = ({throttleStarted}, lastNotifiedMs, nowMs, intervalMs) =>
-    throttleStarted && (lastNotifiedMs === null || nowMs - lastNotifiedMs >= intervalMs);
+    throttleStarted && (lastNotifiedMs === null || nowMs < lastNotifiedMs
+        || nowMs - lastNotifiedMs >= intervalMs);

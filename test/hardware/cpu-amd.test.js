@@ -53,12 +53,12 @@ test('the first channel carrying a label wins, deterministically', () => {
 });
 
 test('the trip point follows the sensor that was preferred', () => {
-    // Tctl wins over Tdie, and its own channel's _crit must come with it.
+    // Tdie wins over Tctl, and its own channel's _crit must come with it.
     const reading = discoverOne(k10temp({
         temp1_label: 'Tdie', temp1_input: '60000', temp1_crit: '90000',
         temp2_label: 'Tctl', temp2_input: '62000', temp2_crit: '95000',
     })).read();
-    assert.deepEqual([reading.packageTempC, reading.throttlePointC], [62, 95]);
+    assert.deepEqual([reading.packageTempC, reading.throttlePointC], [60, 90]);
 });
 
 test('temp1_max is not mistaken for a trip point', () => {
@@ -85,19 +85,20 @@ test('a discovered CPU has a stable identity and offers its temperature', () => 
     assert.equal(component.temperatureC(component.read()), 61);
 });
 
-test('Tctl is preferred, because it is what the platform throttles against', () => {
+// `tctl_offset_table` in k10temp.c: an 1800X reports Tctl 20 °C above the truth,
+// and only such parts show Tdie.
+test('Tdie is preferred, because Tctl is offset wherever both exist', () => {
     const component = discoverOne(k10temp({
-        temp1_label: 'Tdie', temp1_input: '50000',
-        temp2_label: 'Tctl', temp2_input: '70000',
-        temp3_label: 'Tccd1', temp3_input: '90000',
+        temp1_label: 'Tctl', temp1_input: '90000',
+        temp2_label: 'Tdie', temp2_input: '70000',
     }));
     assert.equal(component.read().packageTempC, 70);
 });
 
-test('Tdie is the second choice', () => {
+test('Tctl is the second choice', () => {
     const component = discoverOne(k10temp({
         temp1_label: 'Tccd1', temp1_input: '90000',
-        temp2_label: 'Tdie', temp2_input: '55000',
+        temp2_label: 'Tctl', temp2_input: '55000',
     }));
     assert.equal(component.read().packageTempC, 55);
 });
@@ -116,8 +117,8 @@ test('a k10temp with no labels at all falls back to temp1_input', () => {
 
 test('a labelled input that cannot be read is not selected', () => {
     const files = k10temp({
-        temp1_label: 'Tctl', temp1_input: '70000',
-        temp2_label: 'Tdie', temp2_input: '55000',
+        temp1_label: 'Tdie', temp1_input: '70000',
+        temp2_label: 'Tctl', temp2_input: '55000',
     });
     const sysfs = fakeSysfs({files, unreadable: [`${HWMON}/temp1_input`]});
     assert.equal(driver.discover(sysfs)[0].read().packageTempC, 55);
@@ -151,7 +152,7 @@ test('a pre-Zen part has a trip point and no labels; a Zen part is the reverse',
         temp2_label: 'Tdie', temp2_input: '61000',
         temp3_label: 'Tccd1', temp3_input: '90000',
     })).read();
-    assert.deepEqual([zen.packageTempC, zen.throttlePointC], [62, null]);
+    assert.deepEqual([zen.packageTempC, zen.throttlePointC], [61, null]);
 });
 
 // The Intel adapter reads per-core channels; this one does not, and the reason

@@ -17,7 +17,7 @@ import {test} from 'node:test';
 
 import {Confidence} from '../../src/domain/confidence.js';
 import driver from '../../src/hardware/gpu-amd.js';
-import {Thresholds} from '../../src/domain/thresholds.js';
+import {NO_THRESHOLDS, Thresholds} from '../../src/domain/thresholds.js';
 import {fakeSysfs, filesIn} from '../helpers/fake-sysfs.js';
 
 const HWMON = '/sys/class/hwmon/hwmon5';
@@ -111,15 +111,12 @@ test('a labelled channel with no readable input is not a sensor', () => {
     assert.deepEqual(discoverOne(files).read().sensors.map(s => s.label), ['edge']);
 });
 
-test('two cards get distinct ids and distinguishable titles', () => {
+test('two cards get distinct ids', () => {
     const components = driver.discover(fakeSysfs({files: {
         ...card({device: '/sys/class/hwmon/hwmon5'}),
         ...card({device: '/sys/class/hwmon/hwmon6'}),
     }}));
-    assert.deepEqual(components.map(c => [c.id, c.title]), [
-        ['gpu:amdgpu:0', 'GPU — AMD 0'],
-        ['gpu:amdgpu:1', 'GPU — AMD 1'],
-    ]);
+    assert.deepEqual(components.map(c => c.id), ['gpu:amdgpu:0', 'gpu:amdgpu:1']);
 });
 
 // The ASIC shutdown point is a different event from throttling, and a popup with
@@ -172,9 +169,35 @@ test('the clock is reported beside the headroom, never judged', () => {
 
 test('a card whose sensors all fail reports no data, not a guess', () => {
     const files = card();
-    delete files[`${HWMON}/temp1_crit`];
+    files[`${HWMON}/temp1_input`] = 'N/A';
     const component = discoverOne(files);
     const verdict = component.assess(component.read(), null, context);
     assert.equal(verdict.level, Confidence.UNKNOWN);
     assert.equal(verdict.detail, '1800 MHz', 'what did read is still shown');
+});
+
+// `amdgpu_hwmon_attrs_are_visible()` hides `_crit` on APUs.
+test('an APU without a trip point shows its hottest channel and obeys the user', () => {
+    const files = card({edge: 97_000, junction: 60_000});
+    delete files[`${HWMON}/temp1_crit`];
+    delete files[`${HWMON}/temp2_crit`];
+    const component = discoverOne(files);
+    const verdict = thresholds =>
+        component.assess(component.read(), null, {...context, thresholds});
+
+    assert.deepEqual(verdict(NO_THRESHOLDS), {level: Confidence.LOW, summary: '97°C',
+        detail: 'No throttle point published — 1800 MHz'});
+    assert.equal(verdict(THRESHOLDS).level, Confidence.HIGH);
+});
+
+// Reading a sensor resumes the card before Linux 6.13, and fails from 6.13 on.
+test('a suspended card is found, shown as idle and not woken', () => {
+    const files = {...card(), [`${HWMON}/device/power/runtime_status`]: 'suspended'};
+    const reads = [];
+    const sysfs = fakeSysfs({files, onRead: path => reads.push(path),
+        unreadable: [`${HWMON}/temp1_input`]});
+    const [component] = driver.discover(sysfs);
+    const verdict = component.assess(component.read(), null, context);
+    assert.equal(verdict.level, Confidence.IDLE);
+    assert.deepEqual(reads.filter(path => /_(input|crit)$/.test(path)), []);
 });

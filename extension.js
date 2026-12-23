@@ -344,7 +344,7 @@ class ThermalIndicator extends PanelMenu.Button {
 
     /** @param {import('./src/domain/monitor.js').Snapshot} snapshot */
     _notifyIfDue(snapshot) {
-        const nowMs = monotonicNowMs();
+        const nowMs = Date.now();
         const intervalMs = this._settings.get_int('notify-interval') * 60_000;
         if (!notificationDue(snapshot, lastNotifiedMs, nowMs, intervalMs)) return;
         lastNotifiedMs = nowMs;
@@ -448,8 +448,9 @@ export default class ThermalThrottleMonitorExtension extends Extension {
             Main.panel.addToStatusArea(this.uuid, this._indicator);
             this._indicator.start();
         } catch (cause) {
-            log.error('Failed to enable:', cause);
+            // Rethrown, so that the shell logs it and shows the extension as failed.
             this.disable();
+            throw cause;
         }
     }
 

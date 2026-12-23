@@ -4,14 +4,13 @@
 // Intel NPU adapter (intel_vpu) — Core Ultra / Meteor Lake and later.
 //
 // Identified by the `npu_*` attributes under /sys/class/accel/accel*/device/.
-// Requires the intel_vpu module, mainline since kernel 6.8.
+// `npu_current_frequency_mhz` needs Linux 6.15, although the driver is older.
 //
-// `npu_max_frequency_mhz` and `npu_current_frequency_mhz` are the original
-// spellings; current kernels keep them as aliases for `freq/hw_max_freq` and
-// `freq/current_freq`, so reading the pair works on every kernel that has the
-// driver at all.  Neither wakes the device: the max is a PLL ratio held in
-// driver state, and `current_freq_show` takes `pm_runtime_get_if_active` and
-// reports 0 rather than resuming — which is why the rule reads 0 as idle.
+// Current kernels keep `npu_max_frequency_mhz` and `npu_current_frequency_mhz` as
+// aliases for `freq/hw_max_freq` and `freq/current_freq`.  Neither wakes the
+// device: the max is a PLL ratio held in driver state, and `current_freq_show`
+// takes `pm_runtime_get_if_active` and reports 0 rather than resuming, which is
+// why the rule reads 0 as idle.
 //
 // `freq/set_max_freq` is the ceiling somebody configured, as opposed to the one
 // the silicon has.  `ivpu_sysfs.c` adds it — and `set_min_freq` — to the `freq`

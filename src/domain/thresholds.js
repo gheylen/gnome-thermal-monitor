@@ -8,12 +8,8 @@
 // Ordering them at the boundary means the rest of the domain cannot be handed a
 // pair that makes no sense, rather than each rule having to re-establish that
 // for itself.
-//
-// The predicates live here for the same reason: `tempC !== null && tempC >= warnC`
-// was written out wherever it was needed, which is one place for the null
-// handling to be forgotten.
 
-/** A temperature the hardware would not produce; treated as no reading. */
+/** Whether this is a usable temperature. */
 const isReading = tempC => typeof tempC === 'number' && Number.isFinite(tempC);
 
 export class Thresholds {
@@ -42,7 +38,7 @@ export class Thresholds {
 
     /**
      * @param {number|null} tempC
-     * @returns {boolean} At or past the point where throttling is imminent.
+     * @returns {boolean} At or past the critical setting.
      */
     isCritical(tempC) {
         return isReading(tempC) && tempC >= this.#critC;

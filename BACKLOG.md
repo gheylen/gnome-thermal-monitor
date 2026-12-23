@@ -71,12 +71,10 @@ The trap to avoid when it happens: with an identity translator every existing
 string test passes whether or not a site was actually converted, so the suite
 would certify a half-translated extension. The conversion needs a test that
 injects a *marking* translator and asserts every user-visible string came back
-marked — otherwise this is the "check that matches nothing" shape, three times
-over.
+marked.
 
 The alternative design — rules emitting structured facts for a formatter in
-`src/presentation.js` to word — is the stricter reading of DDD and is what
-`docs/ARCHITECTURE.md` calls the seam to split along. It is also a great deal
+`src/presentation.js` to word — is a great deal
 more machinery, and injection gets the same result while leaving each rule's
 sentence beside the reasoning that produced it.
 
@@ -129,8 +127,8 @@ saving left over, on an idle and unlocked machine, does not justify it.
 A machine without `coretemp` falls back to the `x86_pkg_temp` thermal zone for
 its temperature, and that path offers no TjMax: the zone's `trip_point_N_temp`
 attributes are the *programmable* thermal thresholds the kernel arms for
-interrupts, not the trip point the hardware throttles at. The rule degrades to
-the user's settings alone, which is correct but blind. `MSR_IA32_TEMPERATURE_TARGET`
+interrupts, not the trip point the hardware throttles at. The rule falls
+back to the user's thresholds, or to assumed ones. `MSR_IA32_TEMPERATURE_TARGET`
 holds the value and nothing world-readable exposes it on that path.
 
 ### `tempN_crit_alarm` is a real signal with no timestamp
@@ -168,7 +166,7 @@ machine. The startup warning in the journal is the intended way to notice that;
 `CATEGORY_WARNINGS` in `src/hardware/index.js` fires once per missing category.
 
 ### The panel shows the CPU package temperature only
-No current backend reads a GPU or NPU temperature, so the label falls back to
+Only `amdgpu` reads a GPU temperature, and it is not shown here, so the label falls back to
 `?°C` when the CPU sensor is missing even though other components may be
 reporting. Showing a GPU temperature in a slot labelled by a CPU-shaped rule
 would be worse than showing nothing.

@@ -293,3 +293,13 @@ test('a component missing a title or with a non-function read is refused', () =>
     assert.deepEqual(components, []);
     assert.equal(warnings.length, bad.length);
 });
+
+test('components of different drivers that share a title are numbered', () => {
+    const titled = (id, title) => ({...component(id), title});
+    const {components} = discoverComponents([
+        driver('A', 'gpu', [titled('gpu:a:0', 'GPU — Render'), titled('gpu:a:1', 'GPU — Media')]),
+        driver('B', 'gpu', [titled('gpu:b:0', 'GPU — Render')]),
+    ], fakeSysfs());
+    assert.deepEqual(components.map(({title}) => title),
+        ['GPU — Render (1)', 'GPU — Media', 'GPU — Render (2)']);
+});

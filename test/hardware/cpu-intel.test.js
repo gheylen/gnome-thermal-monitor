@@ -458,21 +458,37 @@ test('channels that are neither the package nor a core are left alone', () => {
     assert.deepEqual(discoverOne(files).read().coreTemps, []);
 });
 
-// One coretemp device per package, each labelling its cores from zero. Pairing a
-// core on one socket with a package reading from the other describes no machine.
-test('the core channels come from the package sensor\'s own device', () => {
+// One coretemp device per package, each labelling its cores from zero.
+test('of two sockets, the one closest to its limit is shown, and cores say whose they are', () => {
     const files = {
         ...cores([0]),
-        ...filesIn('/sys/class/hwmon/hwmon1', {
+        ...filesIn('/sys/class/hwmon/hwmon3', {
             name: 'coretemp',
-            temp1_label: 'Package id 1', temp1_input: '80000', temp1_crit: '100000',
-            temp2_label: 'Core 0', temp2_input: '99000', temp2_crit: '100000',
+            temp1_label: 'Package id 1', temp1_input: '98000', temp1_crit: '105000',
+            temp2_label: 'Core 0', temp2_input: '99000', temp2_crit: '105000',
         }),
         ...coretemp(60_000),
         ...coretemp(62_000, {label: 'Core 0', index: 2}),
     };
-    assert.deepEqual(discoverOne(files).read().coreTemps,
-        [{label: 'Core 0', tempC: 62, throttlePointC: 100, targetC: null}]);
+    const reading = discoverOne(files).read();
+    assert.deepEqual([reading.packageTempC, reading.throttlePointC], [98, 105]);
+    assert.deepEqual(reading.coreTemps.map(({label, tempC}) => [label, tempC]),
+        [['Package id 0 Core 0', 62], ['Package id 1 Core 0', 99]]);
+});
+
+test('a single package need not be number 0', () => {
+    const files = coretemp(61_000, {label: 'Package id 1'});
+    assert.equal(discoverOne(files).read().packageTempC, 61);
+});
+
+// coretemp creates the package channel only with X86_FEATURE_PTS.
+test('without a package sensor the core closest to its limit is shown', () => {
+    const files = {
+        ...coretemp(70_000, {label: 'Core 0'}),
+        ...coretemp(99_000, {label: 'Core 1', index: 2}),
+    };
+    const reading = discoverOne(files).read();
+    assert.deepEqual([reading.packageTempC, reading.throttlePointC], [99, 100]);
 });
 
 test('the thermal-zone fallback publishes no core channels', () => {

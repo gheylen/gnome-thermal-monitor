@@ -9,83 +9,24 @@
 // earn CONFIRMED (the other is the GPU drivers' PROCHOT reason flag; see
 // src/domain/gpu.js).
 //
-// What the bit is, and what it is not
-// -----------------------------------
-// `therm_throt.c` feeds this counter from `msr_val & THERM_STATUS_PROCHOT`,
-// and `msr-index.h` defines that as bit 0 of `IA32_THERM_STATUS`.  The name is
-// a long-standing kernel misnomer: in the SDM, bit 0 is **Thermal Status** —
-// the core is at or above its Thermal Control Circuit activation temperature —
-// while the external PROCHOT#/FORCEPR# pin event is a different bit entirely.
-// (The kernel's own `THERM_STATUS_PROCHOT_LOG` on bit 1 is the SDM's "Thermal
-// Status Log", which corroborates the layout.)
+// Three counters, from `therm_throt.c`:
 //
-// The distinction matters: an external PROCHOT# assertion can come from a
-// voltage regulator or a battery current limit and need not be thermal at all,
-// while TCC activation is nothing but thermal.  So this rule never says PROCHOT.
-// The GPU rule does, because there the flag really is the GPU observing the
-// package PROCHOT signal.
+//   core_throttle_count          moves on the assert interrupt: an episode began
+//   core_throttle_total_time_ms  moves on the de-assert: an episode ended
+//   package_throttle_count       the package's own event, copied to every CPU
 //
-// Which counter, and why it matters
-// ---------------------------------
-// `thermal_throttle/` exposes two numbers per logical CPU, and they move at
-// opposite ends of an episode.  From `therm_throt.c:therm_throt_process()`:
+// The first two must stay independent.  The kernel counts an episode more than
+// 10 °C below the trip point but never times it, so a count without a duration
+// is normal.  The third is "did any copy move", never "how many": the kernel may
+// direct the package interrupt to a single CPU.
 //
-//   core_throttle_count         `state->count++` on the *assert* interrupt.
-//                               An episode has begun.
-//   core_throttle_total_time_ms `state->total_time_ms += …`, written only in
-//                               the de-assert branch.  An episode has ended.
+// The kernel calls the bit behind them THERM_STATUS_PROCHOT, but it is the SDM's
+// Thermal Status, and not the external PROCHOT# pin, which need not be thermal.
+// So this rule never says PROCHOT.  docs/HOW-IT-DECIDES.md has the whole story.
 //
-// So `count` answers "did a thermal assert happen since the previous poll", and
-// `total_time_ms` answers "how much of that interval was spent throttled".
-// Reading only the latter would report a throttle once it is already over, and
-// nothing at all during a long one, when the accumulator sits still for minutes.
-//
-// Neither is a "throttling right now" flag, and there is no sysfs attribute that
-// is.  `count` moves on the assert interrupt and nothing re-increments it while
-// the status bit stays asserted (`throttle_active_work` polls temperature and
-// clears the log bit, but never touches `state->count`).  A perfectly steady
-// assertion would therefore advance neither counter and fall through to the
-// temperature verdict.  In practice TCC toggles far faster than any poll
-// interval, and the 30-second linger covers the rest — but the claim this
-// extension can honestly make is about the interval, not the instant.
-//
-// Both are used: `count` decides the verdict, `total_time_ms` says how long the
-// episode that just ended ran for, when one did.
-//
-// The two are deliberately not paired.  `state->count++` runs unconditionally
-// on the assert, but the kernel then reads the thermal status and returns early
-// — before setting `last_interrupt_time` — when the temperature is more than
-// 10 °C below the trip point, dismissing it as a "short temperature spike".
-// The de-assert branch is guarded on `last_interrupt_time`, so such an episode
-// contributes nothing to `total_time_ms`, ever.  An increment with no matching
-// duration is therefore normal, and the two must stay independent: pairing them
-// would drop those episodes from the verdict entirely.
-//
-// One more thing this counter is not: `therm_throt.c` routes the power-limit
-// bit (`THERM_STATUS_POWER_LIMIT`) to a separate `core_power_limit` state that
-// has no sysfs attribute at all.  `core_throttle_count` moves only for
-// `THERM_STATUS_PROCHOT` at CORE_LEVEL, so — unlike the GPU's `throttle/status`
-// — it cannot be raised by a machine merely hitting its power budget.
-//
-// The package counter
-// -------------------
-// `therm_throt.c` publishes `package_throttle_count` in the same directory on
-// every CPU with `X86_FEATURE_PTS`, fed from `MSR_IA32_PACKAGE_THERM_STATUS` —
-// the package's own TCC activation.  It is the same grade of evidence as the
-// core counter and catches a package trip that no individual core's sensor
-// reached, which would otherwise fall through to the temperature verdict.
-//
-// It is counted differently, and must be.  Each CPU holds a *copy* of one
-// package-scope event, so summing them would report "16 of 8".  And with
-// `X86_FEATURE_DPTI` the kernel directs the package interrupt to a single
-// unpredictable CPU per package, so only that copy moves — the question is
-// therefore "did any CPU's package counter advance", never "how many".
-//
-// When no counter moved, the verdict falls back to the temperature tier — how
-// much headroom is left below the hardware's own trip point, and what the user
-// asked to be warned about — which can never exceed HIGH.  A CPU that has no
-// per-core counter at all (AMD's k10temp) simply reports an empty core array and
-// rides that fallback — the honest answer for hardware that cannot prove it.
+// When no counter moved, the verdict falls back to the temperature tier, which
+// never exceeds HIGH.  A CPU without counters (AMD's k10temp) reports an empty
+// core array and always lands there.
 
 import {Confidence} from './confidence.js';
 import {assessHeadroom, tightestSensor} from './temperature.js';

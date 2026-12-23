@@ -112,8 +112,8 @@
   },
   {
     "file": "src/hardware/cpu-amd.js",
-    "from": "const PREFERRED_LABELS = ['Tctl', 'Tdie'];",
-    "to": "const PREFERRED_LABELS = ['Tdie', 'Tctl'];",
+    "from": "const PREFERRED_LABELS = ['Tdie', 'Tctl'];",
+    "to": "const PREFERRED_LABELS = ['Tctl', 'Tdie'];",
     "describes": "AMD CPU: sensor preference reversed"
   },
   {
@@ -604,15 +604,15 @@
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "const SUSPENDED = new Set(['suspended', 'suspending']);",
-    "to": "const SUSPENDED = new Set([]);",
+    "from": "    if (isSuspended(sysfs, devicePath))\n",
+    "to": "    if (false)\n",
     "describes": "Xe: a suspended device is woken anyway"
   },
   {
-    "file": "src/hardware/gpu-xe.js",
-    "from": "if (runtimeStatus !== null && SUSPENDED.has(runtimeStatus.toLowerCase()))",
-    "to": "if (runtimeStatus === null || SUSPENDED.has(runtimeStatus.toLowerCase()))",
-    "describes": "Xe: an absent runtime_status reads as suspended"
+    "file": "src/hardware/runtime-pm.js",
+    "from": "['suspended', 'suspending'].includes(",
+    "to": "[null, 'suspended', 'suspending'].includes(",
+    "describes": "Runtime PM: an absent status reads as suspended"
   },
   {
     "file": "src/hardware/gpu-xe.js",
@@ -748,8 +748,8 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "cores: channels.filter(({label}) => CORE_LABEL.test(label ?? '')),",
-    "to": "cores: channels.filter(({label}) => label !== PACKAGE_LABEL),",
+    "from": "cores: matching(CORE_LABEL)",
+    "to": "cores: matching(/^Core/)",
     "describes": "Intel CPU: any channel that is not the package treated as a core"
   },
   {
@@ -808,14 +808,14 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "const throttlePointPath = coretemp !== null ? `${coretemp.package}_crit` : null;",
-    "to": "const throttlePointPath = coretemp !== null ? `${coretemp.package}_max` : null;",
+    "from": "throttlePointC: shown?.throttlePointC ?? null,",
+    "to": "throttlePointC: shown?.targetC ?? null,",
     "describes": "Intel CPU: the throttle point read from ttarget, not TjMax"
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "        const throttlePointPath = coretemp !== null ? `${coretemp.package}_crit` : null;",
-    "to": "        const throttlePointPath = `${findPackageThermalZone(sysfs)}_crit`;",
+    "from": "{tempC: degreesAt(sysfs, zonePath)}",
+    "to": "{tempC: degreesAt(sysfs, zonePath), throttlePointC: 100}",
     "describes": "Intel CPU: a throttle point invented on the thermal-zone path"
   },
   {
@@ -998,8 +998,8 @@
   },
   {
     "file": "src/hardware/gpu-amd.js",
-    "from": "        .filter(({channel}) => sysfs.readText(`${channel}_input`) !== null);",
-    "to": "        .filter(({channel}) => channel !== null);",
+    "from": ".filter(({channel}) => files.has(`${channel}_input`));",
+    "to": ".filter(({channel}) => channel !== null);",
     "describes": "AMD GPU: a labelled channel with no sensor behind it kept"
   },
   {
@@ -1016,14 +1016,14 @@
   },
   {
     "file": "src/domain/gpu-temperature.js",
-    "from": "    const {level, clauses} = assessHeadroom(tightest, tightest.tempC, thresholds);",
-    "to": "    const {clauses} = assessHeadroom(tightest, tightest.tempC, thresholds);\n    const level = Confidence.CONFIRMED;",
+    "from": "    const {level, clauses} = assessHeadroom(tightest, shown.tempC, thresholds);",
+    "to": "    const {clauses} = assessHeadroom(tightest, shown.tempC, thresholds);\n    const level = Confidence.CONFIRMED;",
     "describes": "GPU temperature: a rule with no counter reaching CONFIRMED"
   },
   {
     "file": "src/domain/gpu-temperature.js",
-    "from": "    return {level, summary, detail: [...clauses, clock].filter(Boolean).join(' — ')};",
-    "to": "    return {level, summary, detail: [...clauses].filter(Boolean).join(' — ')};",
+    "from": "[unjudged, ...clauses, clock]",
+    "to": "[unjudged, ...clauses]",
     "describes": "GPU temperature: the clock is never shown"
   },
   {
@@ -1076,7 +1076,7 @@
   },
   {
     "file": "src/presentation.js",
-    "from": "    isLingering(snapshot) ? 'Throttled moments ago, now recovered' : '';",
+    "from": "    isLingering(snapshot) ? 'Throttled recently, but not since the last check' : '';",
     "to": "    '';",
     "describes": "Presentation: a lingering red panel goes unexplained"
   },
@@ -1127,5 +1127,41 @@
     "from": "    if (tightest === null && thresholds === NO_THRESHOLDS)\n",
     "to": "    if (false)\n",
     "describes": "CPU: no warning at all where no throttle point is published"
+  },
+  {
+    "file": "src/hardware/gpu-amd.js",
+    "from": "if (isSuspended(sysfs, `${device}/device`))",
+    "to": "if (false)",
+    "describes": "AMD GPU: a suspended card is woken anyway"
+  },
+  {
+    "file": "src/hardware/cpu-intel.js",
+    "from": "tightestSensor(packages) ?? packages[0]",
+    "to": "packages[0]",
+    "describes": "Intel CPU: only the first socket shown"
+  },
+  {
+    "file": "src/hardware/cpu-intel.js",
+    "from": ": tightestSensor(cores));",
+    "to": ": null);",
+    "describes": "Intel CPU: no temperature without a package sensor"
+  },
+  {
+    "file": "src/domain/gpu-temperature.js",
+    "from": "tightest ?? hottest(reading.sensors)",
+    "to": "tightest",
+    "describes": "GPU temperature: an APU without a trip point reported as no data"
+  },
+  {
+    "file": "src/domain/discovery.js",
+    "from": "components: distinctTitles(components)",
+    "to": "components",
+    "describes": "Discovery: two GPUs share one title"
+  },
+  {
+    "file": "src/presentation.js",
+    "from": "nowMs < lastNotifiedMs\n        || ",
+    "to": "",
+    "describes": "Notification: silenced by a clock that was set back"
   }
 ]

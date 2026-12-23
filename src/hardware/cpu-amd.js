@@ -8,8 +8,9 @@
 // straight to the temperature tier and makes CONFIRMED structurally
 // unreachable — the honest ceiling for hardware that cannot prove a throttle.
 //
-// Sensor preference: Tctl (the control temperature the platform throttles
-// against) → Tdie (actual die temperature) → the first readable input.
+// Sensor preference: Tdie → Tctl → the first readable input.  Tdie is shown where
+// Tctl carries an artificial offset (`tctl_offset_table`: 20 °C on an 1800X), so
+// where both exist it is the real temperature.
 //
 // The channel's `_crit`, where the driver publishes one, is the HTC trip
 // temperature — AMD's hardware thermal control, the equivalent of Intel's TCC.
@@ -18,7 +19,7 @@
 // pre-Zen: `read_htcreg` is only assigned in the non-Zen branches of
 // `k10temp_probe()`, and `k10temp_is_visible()` hides `_crit` without it.  On
 // Zen there is no throttle point to read and the rule falls back to the user's
-// thresholds alone.  Note it is `_crit` and not `_max`: k10temp hard-codes
+// thresholds, or to assumed ones.  Note it is `_crit` and not `_max`: k10temp hard-codes
 // `_max` to 70 °C, which is a target, not a trip point.
 //
 // The two halves of that are exactly inverted, which is why the unlabelled
@@ -37,7 +38,7 @@
 import {assessCpu} from '../domain/cpu.js';
 import {degreesAt, devicesNamed, temperatureChannels} from './hwmon.js';
 
-const PREFERRED_LABELS = ['Tctl', 'Tdie'];
+const PREFERRED_LABELS = ['Tdie', 'Tctl'];
 
 /**
  * @param {import('../sysfs/port.js').Sysfs} sysfs

@@ -129,5 +129,22 @@ export function discoverComponents(drivers, sysfs, onWarning) {
     const allCategories = new Set(drivers.map(driver => driver.category));
     const missingCategories = [...allCategories].filter(category => !foundCategories.has(category));
 
-    return {components, missingCategories};
+    return {components: distinctTitles(components), missingCategories};
+}
+
+/**
+ * Number the components that share a title, such as the render engines of an
+ * integrated and a discrete GPU.  Done here because they can belong to different
+ * drivers, neither of which knows of the other.
+ *
+ * @param {import('./monitor.js').Component[]} components
+ * @returns {import('./monitor.js').Component[]}
+ */
+function distinctTitles(components) {
+    return components.map(component => {
+        const sharing = components.filter(({title}) => title === component.title);
+        if (sharing.length === 1) return component;
+        const nth = sharing.indexOf(component) + 1;
+        return Object.freeze({...component, title: `${component.title} (${nth})`});
+    });
 }

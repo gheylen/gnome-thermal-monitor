@@ -27,7 +27,7 @@ tools/                      build-time checks and the mutation suite; never ship
 
 ```bash
 npm ci            # dev dependencies (ESLint and its parser; nothing ships)
-make check        # everything CI runs: lint, test, test-gjs, pins, schema, pack
+make check        # the offline gate: lint, test, test-gjs, pins, schema, pack
 make test         # Node tests only — fast, no GJS needed
 make test-gjs     # the Gio sysfs adapter, under a real GJS runtime
 make test-prefs   # prefs.js against real libadwaita (needs GNOME + a display)
@@ -39,8 +39,8 @@ make help         # list the targets, from the Makefile's own comments
 ```
 
 `make check` is the gate. Run it before proposing a change: CI runs it, and then
-`make verify-pins`, which is the one thing `check` leaves out because it needs
-the network.
+`make verify-pins`, which needs the network, and `make test-prefs`, which needs
+GNOME.
 
 In a Claude Code on the web session, `.claude/hooks/session-start.sh` has already
 installed the npm dev dependencies and the two system packages the gate needs

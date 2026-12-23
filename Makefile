@@ -20,7 +20,7 @@ all: pack
 help:
 	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/^## /  /'
 
-## check    Run everything CI runs.  `pack` covers `schema`.
+## check    Run the offline gate.  `pack` covers `schema`.
 check: lint test test-gjs pins pack
 
 ## pins     Check every GitHub Action is SHA-pinned and labelled (offline).

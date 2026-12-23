@@ -13,7 +13,7 @@
 //   freq1_input          the gfx/compute clock, in hertz
 //
 // Only channel 1 exists on pre-SOC15 parts; junction and memory arrive with the
-// SOC15 dGPUs.  Each channel carries its own `_crit`, so this adapter hands the
+// SOC15 dGPUs.  Each channel carries its own `_crit`, except on APUs, so this adapter hands the
 // rule a sensor per channel and lets it measure each against its own trip point,
 // exactly as the Intel CPU adapter does with `coretemp`'s cores.
 //
@@ -28,6 +28,7 @@
 
 import {assessGpuTemperature} from '../domain/gpu-temperature.js';
 import {degreesAt, devicesNamed, temperatureChannels} from './hwmon.js';
+import {isSuspended} from './runtime-pm.js';
 
 const DRIVER = 'amdgpu';
 
@@ -35,19 +36,21 @@ const DRIVER = 'amdgpu';
 const HZ_PER_MHZ = 1_000_000;
 
 /**
- * The channels this card actually has a sensor behind.
+ * The channels this card has a sensor behind.
  *
- * `amdgpu_hwmon_is_visible()` hides the junction and memory attributes on parts
- * without those sensors, and a label with nothing behind it would become a
- * section reporting "no data" for ever.
+ * Judged by the file being there and not by reading it: a suspended card refuses
+ * the read, and must not go missing for the session because it was asleep when
+ * the extension started.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string} device
  * @returns {{label: string|null, channel: string}[]}
  */
-const readableChannels = (sysfs, device) =>
-    temperatureChannels(sysfs, device)
-        .filter(({channel}) => sysfs.readText(`${channel}_input`) !== null);
+function findChannels(sysfs, device) {
+    const files = new Set(sysfs.list(device).map(file => `${device}/${file}`));
+    return temperatureChannels(sysfs, device)
+        .filter(({channel}) => files.has(`${channel}_input`));
+}
 
 /**
  * @param {import('../sysfs/port.js').Sysfs} sysfs
@@ -55,9 +58,14 @@ const readableChannels = (sysfs, device) =>
  * @returns {import('../domain/gpu-temperature.js').GpuTemperatureReading}
  */
 function read(sysfs, {device, channels}) {
+    // Reading a temperature resumes the card before Linux 6.13 and fails after.
+    if (isSuspended(sysfs, `${device}/device`))
+        return {idle: true, sensors: [], currentMhz: null};
+
     const hertz = sysfs.readInt(`${device}/freq1_input`);
 
     return {
+        idle: false,
         sensors: channels.map(({label, channel}) => ({
             label,
             tempC: degreesAt(sysfs, `${channel}_input`),
@@ -79,13 +87,13 @@ export default {
     discover(sysfs) {
         const cards = [];
         for (const device of devicesNamed(sysfs, DRIVER)) {
-            const channels = readableChannels(sysfs, device);
+            const channels = findChannels(sysfs, device);
             if (channels.length > 0) cards.push({device, channels});
         }
 
         return cards.map((card, index) => ({
             id: `gpu:amdgpu:${index}`,
-            title: cards.length > 1 ? `GPU — AMD ${index}` : 'GPU — AMD',
+            title: 'GPU — AMD',
             read: () => read(sysfs, card),
             assess: assessGpuTemperature,
         }));

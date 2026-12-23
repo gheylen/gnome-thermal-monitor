@@ -114,7 +114,7 @@ test('CONTRIBUTING.md lists the whole gate', () => {
     // guide spells them out.
     const prerequisites = makefile.match(/^check: (.+)$/m)[1].trim().split(/\s+/);
     const guide = read('CONTRIBUTING.md');
-    const sentence = guide.match(/^make check\s+# everything CI runs: (.+)$/m)?.[1];
+    const sentence = guide.match(/^make check\s+# the offline gate: (.+)$/m)?.[1];
     assert.ok(sentence, 'CONTRIBUTING.md still describes `make check`');
     for (const target of prerequisites)
         assert.ok(sentence.includes(target),

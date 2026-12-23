@@ -52,10 +52,7 @@ function driverOf(devicePath) {
     try {
         // NOFOLLOW_SYMLINKS asks about the link rather than what it points at,
         // which is what we want: the driver's name is in the link, and the
-        // directory it resolves to is of no interest. It is not load-bearing —
-        // GLib fills in `standard::symlink-target` from the lstat either way,
-        // and a mutant that drops it survives the whole suite — but following a
-        // link to read an attribute of the link is the wrong request to make.
+        // directory it resolves to is of no interest.
         const info = Gio.File.new_for_path(`${devicePath}/driver`).query_info(
             Gio.FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET,
             Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null

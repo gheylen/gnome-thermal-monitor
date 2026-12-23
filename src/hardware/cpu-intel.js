@@ -3,39 +3,20 @@
 
 // Intel CPU adapter (coretemp / thermal_throttle).
 //
-// Two sysfs sources, both world-readable:
+// Two sources, either of which is enough to be useful:
 //
-//   thermal_throttle/core_throttle_count          episodes entered
-//   thermal_throttle/core_throttle_total_time_ms  milliseconds accumulated
-//     Both published per logical CPU but properties of the physical core, and
-//     they move at opposite ends of an episode — see src/domain/cpu.js for why
-//     both are read.  Present from Haswell onwards.
-//   thermal_throttle/package_throttle_count       package TCC events
-//     The package-level counterpart, added by `thermal_throttle_add_dev()` for
-//     any CPU with X86_FEATURE_PTS.  Every CPU holds a copy of one package-scope
-//     event, so the rule asks whether any advanced — see src/domain/cpu.js.
-//   Package temperature          coretemp's "Package id 0" hwmon input,
-//     falling back to the x86_pkg_temp thermal zone.
-//   Throttle point               the same channel's `_crit`, which coretemp
-//     fills with TjMax — the temperature at which the thermal control circuit
-//     engages.  Absent on the thermal-zone fallback path.
-//   Per-core temperatures        the "Core N" channels of that same coretemp
-//     device, each with its own `_crit`.  TCC activation is a per-core event and
-//     a core can sit several degrees above the package sensor, so headroom is
-//     measured on every channel and the tightest one answers.
-//   Thermal target               `tempN_max`, which coretemp fills with ttarget:
-//     the temperature the platform actively tries to hold below, TjMax minus the
-//     offset in bits 8:15 of `MSR_IA32_TEMPERATURE_TARGET`.  Absent on Atoms and
-//     pre-Core parts, and — because `get_ttarget()` returns -ENODEV when
-//     `tdata->tjmax` is already set — absent on any part whose TjMax the kernel
-//     had to guess at.  So where it exists, both it and `_crit` came from the
-//     MSR and neither is a model-table fallback.
+//   thermal_throttle/*_throttle_count, core_throttle_total_time_ms
+//     Per logical CPU, though the events belong to the core or the package; see
+//     src/domain/cpu.js for what each one means.
+//   coretemp's hwmon channels, "Package id N" and "Core N"
+//     `_crit` is TjMax, where the thermal control circuit engages.  `_max` is
+//     ttarget, which the platform tries to stay below; absent on some parts.
+//     Without coretemp, the x86_pkg_temp thermal zone gives a temperature alone.
 //
-// Either source alone is enough to be useful, so discovery succeeds if it finds
-// one.  The package temperature is offered to the Monitor as the shared
-// `packageTempC` that the GPU and NPU rules reason against.
+// The package temperature is offered to the Monitor as the shared `packageTempC`.
 
 import {assessCpu} from '../domain/cpu.js';
+import {tightestSensor} from '../domain/temperature.js';
 import {degreesAt, devicesNamed, temperatureChannels} from './hwmon.js';
 
 const CPU_ROOT = '/sys/devices/system/cpu';
@@ -46,7 +27,7 @@ const THROTTLE_TOTAL_MS = 'core_throttle_total_time_ms';
 // Present alongside the core counters on every CPU with X86_FEATURE_PTS, which
 // is every Intel part this extension targets. Absent otherwise; reads as null.
 const PACKAGE_THROTTLE_COUNT = 'package_throttle_count';
-const PACKAGE_LABEL = 'Package id 0';
+const PACKAGE_LABEL = /^Package id \d+$/;
 // `create_core_attrs()` labels a core channel "Core N", where N is the core id.
 const CORE_LABEL = /^Core \d+$/;
 
@@ -121,55 +102,33 @@ function findCoreThrottleGroups(sysfs) {
 }
 
 /**
- * coretemp's channels: the hwmon whose `name` is `coretemp` and whose labels
- * read "Package id 0" and "Core N".
+ * coretemp's channels, over every socket.
  *
- * Returns each channel's prefix — `…/hwmon2/temp1` — rather than one attribute,
- * because two of them matter. `_input` is the temperature; `_crit` is TjMax,
- * the temperature at which this part's thermal control circuit engages. That
- * second number is the whole reason a temperature means anything: `coretemp.c`
- * computes `_input` as `tjmax - digital_readout`, so `_crit - _input` recovers
- * the digital readout exactly — the hardware's own count of degrees remaining
- * before it throttles.
+ * Each is a prefix such as `…/hwmon2/temp1`, because its attributes only mean
+ * something together: `coretemp.c` computes `_input` as `tjmax - digital_readout`
+ * and publishes the same tjmax as `_crit`, so the distance between them is the
+ * hardware's own count of degrees left, even where the kernel guessed TjMax.
  *
- * `create_core_attrs()` builds `_crit` for every sensor it creates
- * (`attr_size = MAX_CORE_ATTRS` includes it unconditionally), so a machine with
- * a coretemp package sensor has it.
- *
- * The headroom survives a TjMax the kernel had to guess at. `get_tjmax()` reads
- * `MSR_IA32_TEMPERATURE_TARGET` where it can and falls back to a model table or
- * a flat 100 °C where it cannot — but `show_temp()` subtracts the *same* value,
- * so the difference is the digital readout either way. A wrong TjMax moves both
- * numbers together: the absolute temperature and the trip point shown in the
- * popup are off by the same amount, and the distance between them, which is
- * what the verdict turns on, is exact.
- *
- * Both facts hold per core as well as per package: `create_core_attrs()` is the
- * same function for both kinds of sensor, so every "Core N" channel carries its
- * own `_input` and `_crit`. That matters because TCC activation is a per-core
- * event — a single core can sit several degrees above the package sensor, and
- * measuring headroom on the package alone would call that machine nominal right
- * up until its counter moved.
+ * The package channel needs X86_FEATURE_PTS; an older CPU has only its cores.
+ * With two sockets there is one device each, both counting cores from zero, so
+ * the core labels take the name of their package.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
- * @returns {{package: string, cores: {label: string|null, channel: string}[]}|null}
+ * @returns {{packages: {label: string, channel: string}[],
+ *            cores: {label: string, channel: string}[]}}
  */
 function findCoretempChannels(sysfs) {
-    for (const device of devicesNamed(sysfs, 'coretemp')) {
+    const devices = devicesNamed(sysfs, 'coretemp').map(device => {
         const channels = temperatureChannels(sysfs, device);
-        const package_ = channels.find(({label}) => label === PACKAGE_LABEL);
-        // The core channels come from the same device as the package channel,
-        // not from every coretemp device on the machine. On a two-socket board
-        // there is one device per package, each labelling its cores from zero —
-        // and a temperature from one socket beside a package reading from the
-        // other describes no hardware.
-        if (package_)
-            return {
-                package: package_.channel,
-                cores: channels.filter(({label}) => CORE_LABEL.test(label ?? '')),
-            };
-    }
-    return null;
+        const matching = pattern => channels.filter(({label}) => pattern.test(label ?? ''));
+        return {packages: matching(PACKAGE_LABEL), cores: matching(CORE_LABEL)};
+    });
+    return {
+        packages: devices.flatMap(({packages}) => packages),
+        cores: devices.flatMap(({packages, cores}) => devices.length > 1 && packages.length > 0
+            ? cores.map(core => ({...core, label: `${packages[0].label} ${core.label}`}))
+            : cores),
+    };
 }
 
 /**
@@ -220,13 +179,19 @@ const sensorAt = (sysfs, label, channel) => ({
  * with its own history.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
- * @param {{coreGroups: string[][], cpuDirs: string[], temperaturePath: string|null,
- *          throttlePointPath: string|null, targetPath: string|null,
- *          coreChannels: {label: string|null, channel: string}[]}} hardware
+ * @param {{coreGroups: string[][], cpuDirs: string[], zonePath: string|null,
+ *          channels: ReturnType<typeof findCoretempChannels>}} hardware
  * @returns {import('../domain/cpu.js').CpuReading}
  */
-function read(sysfs, {coreGroups, cpuDirs, temperaturePath, throttlePointPath, targetPath,
-    coreChannels}) {
+function read(sysfs, {coreGroups, cpuDirs, zonePath, channels}) {
+    const at = ({label, channel}) => sensorAt(sysfs, label, channel);
+    const packages = channels.packages.map(at);
+    const cores = channels.cores.map(at);
+    // The panel has room for one temperature.  With several packages it is the
+    // one closest to its limit; without any, the core that is.
+    const shown = tightestSensor(packages) ?? packages[0]
+        ?? (zonePath !== null ? {tempC: degreesAt(sysfs, zonePath)} : tightestSensor(cores));
+
     return {
         cores: coreGroups.map(siblings => siblings.map(dir => ({
             episodes: sysfs.readInt(`${dir}/${THROTTLE_COUNT}`),
@@ -236,16 +201,10 @@ function read(sysfs, {coreGroups, cpuDirs, temperaturePath, throttlePointPath, t
         // package-scope event, not a per-core signal, so grouping them by core
         // would invite the rule to count them.
         packageEpisodes: cpuDirs.map(dir => sysfs.readInt(`${dir}/${PACKAGE_THROTTLE_COUNT}`)),
-        packageTempC: degreesAt(sysfs, temperaturePath),
-        // Re-read every poll rather than cached at discovery: it is one more
-        // read of a value the driver holds in memory, and a cached number that
-        // silently stopped matching the hardware is the more expensive mistake.
-        throttlePointC: degreesAt(sysfs, throttlePointPath),
-        targetC: degreesAt(sysfs, targetPath),
-        // Each core's own sensor and its own TjMax, kept paired: the headroom
-        // between them is the hardware's count of degrees remaining, and mixing
-        // channels would compute a distance between two different sensors.
-        coreTemps: coreChannels.map(({label, channel}) => sensorAt(sysfs, label, channel)),
+        packageTempC: shown?.tempC ?? null,
+        throttlePointC: shown?.throttlePointC ?? null,
+        targetC: shown?.targetC ?? null,
+        coreTemps: cores,
     };
 }
 
@@ -256,17 +215,12 @@ export default {
 
     discover(sysfs) {
         const coreGroups = findCoreThrottleGroups(sysfs);
-        const coretemp = findCoretempChannels(sysfs);
-        // The thermal-zone fallback reports a temperature and nothing else:
-        // `x86_pkg_temp`'s trip points are the programmable thresholds, not
-        // TjMax, so a machine on that path has no throttle point to offer, and
-        // no per-core channels either.
-        const temperaturePath = coretemp !== null
-            ? `${coretemp.package}_input`
-            : findPackageThermalZone(sysfs);
-        const throttlePointPath = coretemp !== null ? `${coretemp.package}_crit` : null;
-        const targetPath = coretemp !== null ? `${coretemp.package}_max` : null;
-        if (coreGroups.length === 0 && temperaturePath === null) return [];
+        const channels = findCoretempChannels(sysfs);
+        // `x86_pkg_temp` gives a temperature and nothing else: its trip points are
+        // the programmable thresholds, not TjMax.
+        const zonePath = channels.packages.length === 0 ? findPackageThermalZone(sysfs) : null;
+        if (coreGroups.length + channels.packages.length + channels.cores.length === 0
+            && zonePath === null) return [];
 
         // The package attributes live in the same sysfs group as the core ones
         // and are created with them, so the CPUs that offered a core counter are
@@ -274,10 +228,8 @@ export default {
         const hardware = {
             coreGroups,
             cpuDirs: coreGroups.flat(),
-            temperaturePath,
-            throttlePointPath,
-            targetPath,
-            coreChannels: coretemp?.cores ?? [],
+            zonePath,
+            channels,
         };
         return [{
             id: 'cpu:intel',

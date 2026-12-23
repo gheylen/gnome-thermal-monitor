@@ -3,34 +3,15 @@
 
 // Which of a GPU's throttle-reason flags mean heat, and what to call them.
 //
-// Both Intel drivers publish the same set of per-reason booleans, differing only
-// in the prefix: `throttle_reason_thermal` on i915 (`intel_gt_sysfs_pm.c`),
-// `reason_thermal` on xe (`xe_gt_throttle.c`). Deciding which of them is thermal
-// is hardware knowledge, so it lives here rather than in `src/domain/gpu.js` —
-// the rule asks "was a thermal limit asserted, and which", and does not learn
-// the name of a single Intel register.
+// i915 (`intel_gt_sysfs_pm.c`) and xe (`xe_gt_throttle.c`) publish the same
+// booleans under different prefixes.  Which exist depends on the platform, so all
+// are tried and an absent one reads as null.
 //
-// The set is platform-dependent, which is the reason this is a list and not two
-// fields. `xe_gt_throttle.c` gives Crescent Island `reason_ratl` but *no*
-// `reason_thermal` at all, replacing it with `reason_soc_thermal`,
-// `reason_soc_avg_thermal`, `reason_mem_thermal` and `reason_vr_thermal`; it
-// also drops `reason_vr_thermalert`, which every other platform has. Reading all
-// of them and taking the first that is set covers every platform either driver
-// supports; the ones a given machine does not publish read as `null` and cost
-// one failed open each, which is cheaper than teaching discovery the table.
+// `vr_tdc`, `pl1`, `pl2`, `pl4`, `psys_*` and `iccmax` are left out: they are
+// current and power limits, not heat.
 //
-// `vr_tdc`, `pl1`, `pl2`, `pl4`, `psys_*` and `iccmax` are deliberately absent:
-// those are current and power limits, and this project does not present a power
-// limit as heat.
-//
-// Every flag is its own read, and on xe each one is its own MMIO read of the
-// same PERF_LIMIT_REASONS register (`reason_show()` calls
-// `xe_gt_throttle_get_limit_reasons()` per attribute), so the set is not a
-// coherent snapshot: a limit that clears mid-poll can be reported one poll late,
-// or missed. It changes no verdict — every thermal reason lands on the same
-// level — only which of two simultaneous limits gets named. xe's `reasons`
-// attribute would give one coherent read, but i915 publishes no such node, so
-// per-flag reads are the only shape both drivers support.
+// Each flag is its own register read, so the set is not a coherent snapshot.  At
+// worst a limit that clears during a poll is named one poll late.
 
 /**
  * Thermal limits, most specific first. The attribute name is the suffix both

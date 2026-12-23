@@ -42,21 +42,23 @@ number, so the difference is exact even where the kernel had to guess TjMax.
 
 The package and every core are each measured against their own point, and the
 closest one is reported. A single core can be hotter than the package sensor
-shows.
+shows. The panel shows the package temperature: of several sockets the one closest to
+its limit, and on a CPU without a package sensor its closest core.
 
 *Warm* starts 10 °C below the throttle point. The kernel draws the line in the
 same place: `therm_throt.c` ignores throttle interrupts from further away as
 spikes. On a CPU that publishes a target temperature below its throttle point,
 passing that target is also *Warm*.
 
-Custom temperatures, off by default, are compared with the package temperature. The
-worse of the two judgements wins, and the popup says when it was your setting that
-spoke.
+Custom temperatures, off by default, are compared with the package temperature,
+or on an AMD GPU with the sensor closest to its limit. The worse of the two
+judgements wins, and the popup says when it was your setting that spoke.
 
 ## Intel GPU
 
 The `xe` and `i915` drivers publish the reasons for which the GPU is being held
-back. PROCHOT is *Throttled*. Any other thermal reason, such as a voltage
+back. PROCHOT is *Throttled*: the GPU was forced to slow down, usually by heat,
+although a voltage regulator can raise it too. Any other thermal reason, such as a voltage
 regulator alert, is *Hot*. Power and current limits are neither: a laptop GPU sits
 at its power limit under almost any real load.
 
@@ -64,7 +66,7 @@ The clock shown is the one the GPU is running at, not the one requested of it. A
 maximum lowered by software, for example by a battery-saving tool, is shown as
 "Frequency limited" and stays *Nominal*.
 
-A suspended GPU is not woken to be read.
+A suspended GPU, Intel or AMD, is shown as *Idle* and not woken to be read.
 
 ## Intel NPU
 
@@ -75,12 +77,15 @@ throttle point, the popup mentions that.
 
 ## AMD
 
-`amdgpu` publishes a critical point for each of its sensors, and those are judged
-like the CPU's headroom above. `k10temp` publishes one only on CPUs older than
-Zen; on Zen there is no throttle point to measure against, so the
-CPU counts as *Warm* from 88 °C and *Hot* from 94 °C unless you set your own. The popup
-says that this is an assumption. Neither driver publishes a throttle counter that can be read as
-text, so AMD hardware stops at *Hot*.
+`amdgpu` publishes a critical point for each sensor of a discrete GPU, and those are
+judged like the CPU's headroom above. An integrated one publishes none, so only
+custom temperatures can warn about it. `k10temp` publishes one only on CPUs older than
+Zen; on Zen there is no throttle point to measure against, so the CPU
+counts as *Warm* from 88 °C and *Hot* from 94 °C unless you set your own, and the
+popup says that this is an assumption.
+
+Neither driver publishes a throttle counter that can be read as text, so AMD
+hardware stops at *Hot*.
 
 ## Tested on
 

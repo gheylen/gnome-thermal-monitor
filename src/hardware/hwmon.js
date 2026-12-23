@@ -3,11 +3,9 @@
 
 // The three things every hwmon-backed adapter needs, in one place.
 //
-// Both CPU adapters walk /sys/class/hwmon looking for a device by its `name`,
-// pair a `tempN_label` with the `tempN_*` attributes beside it, and convert
-// millidegrees to something a person reads. Written twice, those drift — and one
-// of them drifting is how a temperature comes to be rounded in one adapter and
-// truncated in the other, which is a degree of error nobody would ever trace.
+// The coretemp, k10temp and amdgpu adapters all find a device by its `name`, pair
+// a `tempN_label` with the `tempN_*` attributes beside it, and convert
+// millidegrees.  Doing it once keeps them rounding alike.
 //
 // Deliberately three small functions and not a framework: which label a backend
 // wants, and what it does when there is none, are its own business. This module

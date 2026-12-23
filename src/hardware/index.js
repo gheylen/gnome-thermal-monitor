@@ -1,17 +1,7 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Hardware registry — the only file to edit when adding support for new silicon.
-//
-// To add a backend:
-//   1. Write src/hardware/<your-driver>.js against the Driver contract in
-//      src/domain/discovery.js.  It receives a Sysfs port; it must not import
-//      `gi://` or reach the filesystem any other way.
-//   2. Import it here and append it to DRIVERS.
-//   3. If it introduces a new hardware category, add a CATEGORY_WARNINGS entry.
-//   4. Add tests under test/hardware/ driven by test/helpers/fake-sysfs.js.
-//
-// See docs/ARCHITECTURE.md for the layering rules the contract enforces.
+// Hardware registry.  To add a backend, see CONTRIBUTING.md.
 
 import IntelCpu from './cpu-intel.js';
 import AmdCpu from './cpu-amd.js';

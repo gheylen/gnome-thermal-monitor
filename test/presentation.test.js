@@ -165,7 +165,7 @@ test('a component title is bounded wherever it is drawn', () => {
 test('a lingering panel explains itself, and nothing else does', () => {
     const component = level => ({id: 'cpu', title: 'CPU', level, summary: '60°C', detail: ''});
     const held = snapshot({level: Confidence.CONFIRMED, components: [component(Confidence.LOW)]});
-    assert.equal(lingerNote(held), 'Throttled moments ago, now recovered');
+    assert.equal(lingerNote(held), 'Throttled recently, but not since the last check');
     assert.match(panelAccessibleName(held), /: throttled moments ago, CPU 72/);
 
     const live = snapshot({level: Confidence.CONFIRMED,
@@ -314,7 +314,7 @@ test('the notification names the component that is throttling', () => {
         {title: 'GPU — Render', level: Confidence.CONFIRMED, summary: 'Throttled',
             detail: '1900 / 2050 MHz — PROCHOT'},
     ]});
-    assert.equal(title, 'Thermal throttling detected');
+    assert.equal(title, 'Throttling detected');
     assert.equal(body, 'GPU — Render: 1900 / 2050 MHz — PROCHOT');
 });
 
@@ -353,7 +353,7 @@ test('a snapshot with nothing confirmed still produces a body', () => {
     for (const components of [[], undefined,
         [{title: 'CPU', level: Confidence.LOW, summary: '60°C', detail: ''}]])
         assert.equal(throttleNotification({components}).body,
-            'A component is thermally throttling.');
+            'A component is throttling.');
 });
 
 test('the temperature can be left out of the panel', () => {
@@ -367,5 +367,6 @@ test('a notification needs a beginning and some distance from the last one', () 
     assert.equal(notificationDue(began, null, 0, 1000), true, 'the first is never held back');
     assert.equal(notificationDue(began, 0, 999, 1000), false);
     assert.equal(notificationDue(began, 0, 1000, 1000), true);
+    assert.equal(notificationDue(began, 5000, 10, 1000), true, 'the clock was set back');
     assert.equal(notificationDue({throttleStarted: false}, null, 5000, 1000), false);
 });

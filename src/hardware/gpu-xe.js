@@ -5,12 +5,10 @@
 //
 // One component per GT (graphics tile).  Lunar Lake and Meteor Lake expose two:
 // a render engine (`gt0-rc`) and a media/codec engine (`gt1-mc`).
-//
-// xe is the only driver here that answers "why": `freq0/throttle/` carries
-// per-GT reason flags, which is what lets an xe GPU reach CONFIRMED.
 
 import {assessGpu} from '../domain/gpu.js';
 import {firstThermalReason} from './gpu-reasons.js';
+import {isSuspended} from './runtime-pm.js';
 
 const PCI_ROOT = '/sys/bus/pci/devices';
 const DRIVER = 'xe';
@@ -29,12 +27,6 @@ function labelFor(roleName, gt) {
     if (roleName.includes('-rc')) return 'Render';
     return roleName;
 }
-
-/**
- * Runtime-PM states in which the device is not executing anything.  Read from
- * the PM core's own `power/runtime_status`, not from xe — see `read()`.
- */
-const SUSPENDED = new Set(['suspended', 'suspending']);
 
 /**
  * @param {import('../sysfs/port.js').Sysfs} sysfs
@@ -102,8 +94,7 @@ function findGts(sysfs) {
 function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
     const frequency = name => sysfs.readInt(`${freqDir}/${name}_freq`);
 
-    const runtimeStatus = sysfs.readText(`${devicePath}/power/runtime_status`);
-    if (runtimeStatus !== null && SUSPENDED.has(runtimeStatus.toLowerCase()))
+    if (isSuspended(sysfs, devicePath))
         return {
             currentMhz: 0,
             maxMhz: null,
