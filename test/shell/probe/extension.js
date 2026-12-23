@@ -12,6 +12,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
+import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const UUID = GLib.getenv('TTM_UUID');
@@ -200,6 +201,13 @@ async function run() {
             <= row.get_transformed_extents().get_x() + row.width + 1);
     check('no state label is pushed out of its row', rowFits);
 
+    const weights = Object.keys(MACHINE).map(state => {
+        actor._render(snapshotOf(state));
+        return actor._label.get_theme_node().get_font().get_weight();
+    });
+    check('the panel text keeps the weight of the panel in every state',
+        new Set(weights).size === 1, weights.join(', '));
+
     actor._render(snapshotOf('confirmed'));
     const gap = () => {
         const [icon, label] = [actor._icon, actor._label].map(part => part.get_transformed_extents());
@@ -214,6 +222,20 @@ async function run() {
     say(`#   icon to label: ${leftToRight} px, mirrored ${gap()} px`);
     check('a right-to-left panel keeps the gap beside its icon', leftToRight > 0 && gap() === leftToRight);
     mirrored.forEach(part => part.set_text_direction(Clutter.TextDirection.LTR));
+    await sleep(300);
+
+    const theme = St.ThemeContext.get_for_stage(global.stage);
+    const [row] = actor._rows.values();
+    const titleToReading = () => {
+        const box = row._title.get_allocation_box();
+        return Math.round(row._reading.get_allocation_box().x1 - box.x2);
+    };
+    const single = titleToReading();
+    theme.scale_factor = 2;
+    await sleep(500);
+    check('spacing in the popup follows the display scale', titleToReading() === 2 * single,
+        `${single} px, then ${titleToReading()} px`);
+    theme.scale_factor = 1;
     await sleep(300);
 
     const desktop = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});

@@ -175,3 +175,20 @@ test('the trip point is offered to the other rules beside the temperature', () =
     assert.deepEqual([component.temperatureC(reading), component.throttlePointC(reading)], [62, 95]);
     assert.deepEqual([component.temperatureC(null), component.throttlePointC(null)], [null, null]);
 });
+
+// One k10temp device per CPU, and the first need not be the hot one.
+test('with two CPUs the hotter one is reported', () => {
+    const second = entries => filesIn('/sys/class/hwmon/hwmon4', {name: 'k10temp', ...entries});
+    const zen = discoverOne({
+        ...k10temp({temp1_label: 'Tctl', temp1_input: '50000'}),
+        ...second({temp1_label: 'Tctl', temp1_input: '97000'}),
+    });
+    assert.equal(zen.read().packageTempC, 97);
+
+    const preZen = discoverOne({
+        ...k10temp({temp1_input: '70000', temp1_crit: '95000'}),
+        ...second({temp1_input: '65000', temp1_crit: '70000'}),
+    }).read();
+    assert.deepEqual([preZen.packageTempC, preZen.throttlePointC], [65, 70],
+        'where there are trip points, the one closest to its own');
+});

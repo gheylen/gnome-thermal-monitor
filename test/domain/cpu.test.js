@@ -635,7 +635,8 @@ test('a CPU without a throttle point is judged by a typical one, and says so', (
     assert.equal(levelAt(88).level, Confidence.MEDIUM);
     assert.equal(levelAt(94).level, Confidence.HIGH);
     assert.equal(levelAt(94).detail,
-        'No throttle point published, so judged by a typical 88°C');
+        'No throttle point published, so judged by a typical 94°C');
+    assert.match(levelAt(90).detail, /typical 88°C$/);
 
     // A throttle point, or a preference, takes its place entirely.
     assert.equal(assessCpu(thermal(94, 125), undefined,

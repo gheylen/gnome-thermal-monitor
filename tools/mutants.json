@@ -226,8 +226,8 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "    targetC: degreesAt(sysfs, `${channel}_max`),",
-    "to": "    targetC: degreesAt(sysfs, `${channel}_crit`),",
+    "from": "        targetC: degreesAt(sysfs, `${channel}_max`),",
+    "to": "        targetC: degreesAt(sysfs, `${channel}_crit`),",
     "describes": "Intel CPU: the trip point read as the thermal target"
   },
   {
@@ -742,8 +742,8 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "    throttlePointC: degreesAt(sysfs, `${channel}_crit`),",
-    "to": "    throttlePointC: degreesAt(sysfs, `${channel}_max`),",
+    "from": "const tjMaxC = degreesAt(sysfs, `${channel}_crit`);",
+    "to": "const tjMaxC = degreesAt(sysfs, `${channel}_max`);",
     "describes": "Intel CPU: a core's trip point read from its target attribute"
   },
   {
@@ -814,8 +814,8 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "{tempC: hottest(sysfs, zones)}",
-    "to": "{tempC: hottest(sysfs, zones), throttlePointC: 100}",
+    "from": "({tempC: degreesAt(sysfs, zone)})",
+    "to": "({tempC: degreesAt(sysfs, zone), throttlePointC: 100})",
     "describes": "Intel CPU: a throttle point invented on the thermal-zone path"
   },
   {
@@ -826,8 +826,8 @@
   },
   {
     "file": "src/hardware/cpu-amd.js",
-    "from": "            if (label !== null && !byLabel.has(label)) byLabel.set(label, channel);",
-    "to": "            if (label !== null) byLabel.set(label, channel);",
+    "from": "if (label !== null && !byLabel.has(label)) byLabel.set(label, channel);",
+    "to": "if (label !== null) byLabel.set(label, channel);",
     "describes": "AMD CPU: a later duplicate label overrides the first"
   },
   {
@@ -1111,9 +1111,9 @@
     "describes": "Temperature: the wrong setting named as the one reached"
   },
   {
-    "file": "src/presentation.js",
-    "from": "nowMs - lastNotifiedMs >= intervalMs",
-    "to": "nowMs - lastNotifiedMs > 0",
+    "file": "src/domain/notifications.js",
+    "from": "sinceLastMs < intervalMs;",
+    "to": "sinceLastMs < 0;",
     "describes": "Notification: the minimum interval ignored"
   },
   {
@@ -1124,8 +1124,8 @@
   },
   {
     "file": "src/domain/cpu.js",
-    "from": "    if (tightest === null && thresholds === NO_THRESHOLDS)\n",
-    "to": "    if (false)\n",
+    "from": "    if (tightest === null && thresholds === NO_THRESHOLDS) {",
+    "to": "    if (false) {",
     "describes": "CPU: no warning at all where no throttle point is published"
   },
   {
@@ -1142,13 +1142,13 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": ": tightestSensor(cores));",
-    "to": ": null);",
+    "from": "        ?? tightestSensor(cores);",
+    "to": ";",
     "describes": "Intel CPU: no temperature without a package sensor"
   },
   {
     "file": "src/domain/gpu-temperature.js",
-    "from": "tightest ?? hottest(reading.sensors)",
+    "from": "tightest ?? hottestSensor(reading.sensors)",
     "to": "tightest",
     "describes": "GPU temperature: an APU without a trip point reported as no data"
   },
@@ -1159,15 +1159,57 @@
     "describes": "Discovery: two GPUs share one title"
   },
   {
-    "file": "src/presentation.js",
-    "from": "nowMs < lastNotifiedMs\n        || ",
+    "file": "src/domain/notifications.js",
+    "from": "sinceLastMs >= 0 && ",
     "to": "",
     "describes": "Notification: silenced by a clock that was set back"
   },
   {
+    "file": "src/domain/temperature.js",
+    "from": "sensor.tempC > hottest.tempC ? sensor : hottest",
+    "to": "hottest",
+    "describes": "Temperature: the first readable sensor taken for the hottest"
+  },
+  {
+    "file": "src/domain/notifications.js",
+    "from": "        else if (!isThrottling(level)) this.#pending = false;\n",
+    "to": "",
+    "describes": "Notification: throttling that is over announced late"
+  },
+  {
+    "file": "src/domain/notifications.js",
+    "from": "!this.#pending || !throttling || tooSoon",
+    "to": "!this.#pending || tooSoon",
+    "describes": "Notification: sent during the linger, when nothing throttles"
+  },
+  {
+    "file": "src/domain/notifications.js",
+    "from": "if (throttleStarted) this.#pending = true;",
+    "to": "this.#pending = throttleStarted;\n        if (throttleStarted) return this.#lastMs === null;",
+    "describes": "Notification: a start within the interval dropped instead of delayed"
+  },
+  {
     "file": "src/hardware/cpu-intel.js",
-    "from": "Math.max(...readable)",
-    "to": "readable[0]",
-    "describes": "Intel CPU: only the first package zone shown"
+    "from": "tjMaxC === null ? null : tjMaxC - tccOffsetC",
+    "to": "tjMaxC",
+    "describes": "Intel CPU: a lowered throttle point ignored"
+  },
+  {
+    "file": "src/hardware/cpu-amd.js",
+    "from": "tightestSensor(sensors) ?? hottestSensor(sensors)",
+    "to": "sensors[0]",
+    "describes": "AMD CPU: only the first CPU read"
+  },
+  {
+    "file": "src/domain/cpu.js",
+    "from": "level === Confidence.HIGH ? critC : warnC",
+    "to": "warnC",
+    "describes": "CPU: Hot explained by the limit for Warm"
+  },
+  {
+    "file": "src/domain/gpu.js",
+    "from": "reading.throttled === 0 ? 'no limit active' : ",
+    "to": "",
+    "describes": "GPU: a power limit suspected although the driver rules it out"
   }
 ]

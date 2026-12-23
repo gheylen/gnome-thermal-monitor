@@ -23,12 +23,12 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {discoverComponents} from './src/domain/discovery.js';
 import {Monitor} from './src/domain/monitor.js';
+import {NotificationGate} from './src/domain/notifications.js';
 import {NO_THRESHOLDS, Thresholds} from './src/domain/thresholds.js';
 import {CATEGORY_WARNINGS, DRIVERS} from './src/hardware/index.js';
 import * as log from './src/log.js';
 import {
-    componentRow, isAlert, lingerNote, notificationDue, panelAccessibleName, panelLabel, styleClassFor,
-    throttleNotification,
+    componentRow, isAlert, lingerNote, panelAccessibleName, panelLabel, styleClassFor, throttleNotification,
 } from './src/presentation.js';
 import {gioSysfs} from './src/sysfs/gio.js';
 
@@ -75,12 +75,10 @@ class ComponentItem extends PopupMenu.PopupBaseMenuItem {
             style_class: 'ttm-state',
             y_align: Clutter.ActorAlign.CENTER,
         });
-        this._detail = new St.Label({opacity: DIM_OPACITY});
+        this._detail = new St.Label({style_class: 'ttm-detail', opacity: DIM_OPACITY});
         this._detail.clutter_text.line_wrap = true;
 
-        const heading = new St.Widget({
-            layout_manager: new Clutter.BoxLayout({spacing: 8}),
-        });
+        const heading = new St.BoxLayout({style_class: 'ttm-heading'});
         heading.add_child(this._title);
         heading.add_child(this._reading);
         heading.add_child(this._state);
@@ -90,10 +88,7 @@ class ComponentItem extends PopupMenu.PopupBaseMenuItem {
         // the old name.
         const column = new St.Widget({
             x_expand: true,
-            layout_manager: new Clutter.BoxLayout({
-                orientation: Clutter.Orientation.VERTICAL,
-                spacing: 2,
-            }),
+            layout_manager: new Clutter.BoxLayout({orientation: Clutter.Orientation.VERTICAL}),
         });
         column.add_child(heading);
         column.add_child(this._detail);
@@ -128,9 +123,8 @@ class ThermalIndicator extends PanelMenu.Button {
         this._pollTimer = null;
         this._lingerTimer = null;
         this._lingerDeadline = null;
-        this._accessibleName = null;
         this._notificationSource = null;
-        this._lastNotifiedMs = null;
+        this._notificationGate = new NotificationGate();
 
         this._thermometer = thermometer;
         this._warning = Gio.ThemedIcon.new('dialog-warning-symbolic');
@@ -172,7 +166,7 @@ class ThermalIndicator extends PanelMenu.Button {
         // most derived definition — so naming ours that silently replaces the
         // shell's own teardown, which is what destroys the popup menu (parented
         // to Main.uiGroup, not to us) and the panel container.
-        this.connect('destroy', () => this._stopWork());
+        this.connect('destroy', () => this.stop());
     }
 
     /**
@@ -221,11 +215,11 @@ class ThermalIndicator extends PanelMenu.Button {
 
     /** (Re)start the poll timer at the configured interval.  Does not poll. */
     _armPollTimer() {
-        this._clearTimer('_pollTimer');
         // The schema's <range> already keeps this at 1 or above, and GSettings
         // falls back to the default for an out-of-range value.  Clamp anyway:
         // a zero-second timeout would spin the compositor's main loop.
         const intervalSeconds = Math.max(1, this._settings.get_int('poll-interval'));
+        if (this._pollTimer !== null) GLib.source_remove(this._pollTimer);
         this._pollTimer = GLib.timeout_add_seconds(
             GLib.PRIORITY_DEFAULT, intervalSeconds,
             () => { this._refresh(); return GLib.SOURCE_CONTINUE; });
@@ -247,7 +241,9 @@ class ThermalIndicator extends PanelMenu.Button {
     _refresh() {
         try {
             this._applyLinger();
-            this._render(this._monitor.poll(this._thresholds()));
+            const snapshot = this._monitor.poll(this._thresholds());
+            this._render(snapshot);
+            this._notifyIfDue(snapshot);
         } catch (cause) {
             log.error('Poll failed:', cause);
         }
@@ -279,14 +275,7 @@ class ThermalIndicator extends PanelMenu.Button {
         this._label.text = panelLabel(snapshot, this._settings.get_boolean('show-temperature'));
         this._label.visible = this._label.text !== '';
 
-        // St.Label already ignores an unchanged text; the accessible name does
-        // not, and notifying ATK on every poll for a string that has not moved
-        // is work nobody asked for.
-        const accessibleName = panelAccessibleName(snapshot);
-        if (accessibleName !== this._accessibleName) {
-            this.accessible_name = accessibleName;
-            this._accessibleName = accessibleName;
-        }
+        this.accessible_name = panelAccessibleName(snapshot);
 
         const note = lingerNote(snapshot);
         this._note.label.text = note;
@@ -294,9 +283,6 @@ class ThermalIndicator extends PanelMenu.Button {
 
         for (const component of snapshot.components)
             this._rows.get(component.id)?.update(component);
-
-        if (this._settings.get_boolean('notify-on-throttle'))
-            this._notifyIfDue(snapshot);
 
         this._setVisible(!(this._settings.get_boolean('hide-when-nominal') && snapshot.nominal));
         this._scheduleLingerExpiry(snapshot.lingerUntilMs);
@@ -342,11 +328,9 @@ class ThermalIndicator extends PanelMenu.Button {
 
     /** @param {import('./src/domain/monitor.js').Snapshot} snapshot */
     _notifyIfDue(snapshot) {
-        const nowMs = Date.now();
+        if (!this._settings.get_boolean('notify-on-throttle')) return;
         const intervalMs = this._settings.get_int('notify-interval') * 60_000;
-        if (!notificationDue(snapshot, this._lastNotifiedMs, nowMs, intervalMs)) return;
-        this._lastNotifiedMs = nowMs;
-        this._notify(snapshot);
+        if (this._notificationGate.admits(snapshot, Date.now(), intervalMs)) this._notify(snapshot);
     }
 
     /** @param {import('./src/domain/monitor.js').Snapshot} snapshot */
@@ -373,7 +357,10 @@ class ThermalIndicator extends PanelMenu.Button {
         if (lingerUntilMs === this._lingerDeadline) return;
         this._lingerDeadline = lingerUntilMs;
 
-        this._clearTimer('_lingerTimer');
+        if (this._lingerTimer !== null) {
+            GLib.source_remove(this._lingerTimer);
+            this._lingerTimer = null;
+        }
         if (lingerUntilMs === null) return;
 
         const remaining = Math.max(0, Math.ceil(lingerUntilMs - monotonicNowMs()));
@@ -387,18 +374,11 @@ class ThermalIndicator extends PanelMenu.Button {
 
     // ── Teardown ───────────────────────────────────────────────────────────
 
-    /** @param {'_pollTimer'|'_lingerTimer'} field */
-    _clearTimer(field) {
-        if (this[field] === null) return;
-        GLib.source_remove(this[field]);
-        this[field] = null;
-    }
-
     /**
      * Withdraw our notifications: a source left in the tray would outlive the
      * code that answers for it.
      *
-     * Called from `disable()` rather than from `_stopWork()`, because the
+     * Called from `disable()` rather than from `stop()`, because the
      * `destroy` signal also fires while the shell itself is exiting, when the
      * message tray's other listeners are already gone.
      */
@@ -412,13 +392,19 @@ class ThermalIndicator extends PanelMenu.Button {
      *
      * Deliberately not named `_onDestroy` — see the constructor.
      */
-    _stopWork() {
+    stop() {
         if (this._settingsHandler !== undefined) {
             this._settings.disconnect(this._settingsHandler);
             this._settingsHandler = undefined;
         }
-        this._clearTimer('_pollTimer');
-        this._clearTimer('_lingerTimer');
+        if (this._pollTimer !== null) {
+            GLib.source_remove(this._pollTimer);
+            this._pollTimer = null;
+        }
+        if (this._lingerTimer !== null) {
+            GLib.source_remove(this._lingerTimer);
+            this._lingerTimer = null;
+        }
         this._lingerDeadline = null;
         this._rows = new Map();
     }

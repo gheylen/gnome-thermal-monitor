@@ -18,46 +18,52 @@
 // against.
 
 import {assessCpu} from '../domain/cpu.js';
+import {hottestSensor, tightestSensor} from '../domain/temperature.js';
 import {degreesAt, devicesNamed, temperatureChannels} from './hwmon.js';
 
 const PREFERRED_LABELS = ['Tdie', 'Tctl'];
 
 /**
  * @param {import('../sysfs/port.js').Sysfs} sysfs
+ * @param {string} device
  * @returns {string|null} Channel prefix, e.g. `/sys/class/hwmon/hwmon3/temp1`.
  */
-function findSensor(sysfs) {
-    for (const device of devicesNamed(sysfs, 'k10temp')) {
-        const byLabel = new Map();
-        let firstChannel = null;
-        for (const {label, channel} of temperatureChannels(sysfs, device)) {
-            if (sysfs.readText(`${channel}_input`) === null) continue;
-            firstChannel ??= channel;
-            if (label !== null && !byLabel.has(label)) byLabel.set(label, channel);
-        }
-
-        // Some k10temp versions ship no labels at all.
-        if (firstChannel === null && sysfs.readText(`${device}/temp1_input`) !== null)
-            firstChannel = `${device}/temp1`;
-
-        const preferred = PREFERRED_LABELS.map(label => byLabel.get(label)).find(Boolean);
-        const channel = preferred ?? firstChannel;
-        if (channel) return channel;
+function findChannel(sysfs, device) {
+    const byLabel = new Map();
+    let firstChannel = null;
+    for (const {label, channel} of temperatureChannels(sysfs, device)) {
+        if (sysfs.readText(`${channel}_input`) === null) continue;
+        firstChannel ??= channel;
+        if (label !== null && !byLabel.has(label)) byLabel.set(label, channel);
     }
-    return null;
+
+    // Some k10temp versions ship no labels at all.
+    if (firstChannel === null && sysfs.readText(`${device}/temp1_input`) !== null)
+        firstChannel = `${device}/temp1`;
+
+    const preferred = PREFERRED_LABELS.map(label => byLabel.get(label)).find(Boolean);
+    return preferred ?? firstChannel;
 }
 
 /**
+ * With several CPUs, the one closest to its limit speaks for all of them, or else
+ * the hottest.
+ *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
- * @param {string} channel
+ * @param {string[]} channels  One per CPU.
  * @returns {import('../domain/cpu.js').CpuReading}
  */
-function read(sysfs, channel) {
+function read(sysfs, channels) {
+    const sensors = channels.map(channel => ({
+        tempC: degreesAt(sysfs, `${channel}_input`),
+        throttlePointC: degreesAt(sysfs, `${channel}_crit`),
+    }));
+    const shown = tightestSensor(sensors) ?? hottestSensor(sensors);
     return {
         cores: [],           // No per-core counter exists; see the module comment.
         packageEpisodes: [], // Nor a package one: k10temp publishes no counters.
-        packageTempC: degreesAt(sysfs, `${channel}_input`),
-        throttlePointC: degreesAt(sysfs, `${channel}_crit`),
+        packageTempC: shown?.tempC ?? null,
+        throttlePointC: shown?.throttlePointC ?? null,
     };
 }
 
@@ -67,13 +73,15 @@ export default {
     category: 'cpu',
 
     discover(sysfs) {
-        const channel = findSensor(sysfs);
-        if (channel === null) return [];
+        const channels = devicesNamed(sysfs, 'k10temp')
+            .map(device => findChannel(sysfs, device))
+            .filter(channel => channel !== null);
+        if (channels.length === 0) return [];
 
         return [{
             id: 'cpu:amd',
             title: 'CPU',
-            read: () => read(sysfs, channel),
+            read: () => read(sysfs, channels),
             assess: assessCpu,
             temperatureC: reading => reading?.packageTempC ?? null,
             throttlePointC: reading => reading?.throttlePointC ?? null,

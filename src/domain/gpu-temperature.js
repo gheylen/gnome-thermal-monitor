@@ -6,7 +6,7 @@
 // src/domain/gpu.js.
 
 import {Confidence} from './confidence.js';
-import {assessHeadroom, tightestSensor} from './temperature.js';
+import {assessHeadroom, hottestSensor, tightestSensor} from './temperature.js';
 
 /**
  * @typedef {object} GpuTemperatureReading
@@ -35,7 +35,7 @@ export function assessGpuTemperature(reading, _previous, {thresholds}) {
     const clock = reading.currentMhz !== null ? `${reading.currentMhz} MHz` : null;
     const tightest = tightestSensor(reading.sensors);
     // An APU publishes no trip point, which leaves its hottest channel to show.
-    const shown = tightest ?? hottest(reading.sensors);
+    const shown = tightest ?? hottestSensor(reading.sensors);
     if (shown === null)
         return {level: Confidence.UNKNOWN, summary: 'No data', detail: clock ?? ''};
 
@@ -47,11 +47,3 @@ export function assessGpuTemperature(reading, _previous, {thresholds}) {
     const unjudged = tightest === null ? 'No throttle point published' : null;
     return {level, summary, detail: [unjudged, ...clauses, clock].filter(Boolean).join(' — ')};
 }
-
-/**
- * @param {import('./temperature.js').Sensor[]} sensors
- * @returns {import('./temperature.js').Sensor|null}
- */
-const hottest = sensors => sensors
-    .filter(({tempC}) => tempC !== null)
-    .reduce((best, sensor) => best === null || sensor.tempC > best.tempC ? sensor : best, null);

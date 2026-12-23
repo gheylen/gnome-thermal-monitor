@@ -54,8 +54,8 @@ function formatDuration(ms) {
  *   One entry per physical core, each holding that core's counters — one per
  *   logical CPU that reports them, indexed consistently across polls.
  * @property {number|null} [throttlePointC]
- *   The temperature at which this CPU's hardware throttles — TjMax on coretemp,
- *   the HTC trip on k10temp. Absent where the driver does not publish one.
+ *   The temperature at which this CPU's hardware throttles. Absent where the driver
+ *   does not publish one.
  * @property {{label: string|null, tempC: number|null, throttlePointC: number|null,
  *             targetC: number|null}[]} [coreTemps]
  *   One entry per core sensor the driver publishes, each with its own trip
@@ -193,9 +193,12 @@ export function assessCpu(reading, previous, {thresholds}) {
 
     // The custom temperatures judge the panel's figure: a warning about a sensor
     // the user cannot see would have no visible cause.
-    if (tightest === null && thresholds === NO_THRESHOLDS)
-        return {level: assumedLevel(tempC), summary, detail:
-            `No throttle point published, so judged by a typical ${ASSUMED_THRESHOLDS.warnC}°C`};
+    if (tightest === null && thresholds === NO_THRESHOLDS) {
+        const level = assumedLevel(tempC);
+        const {warnC, critC} = ASSUMED_THRESHOLDS;
+        return {level, summary, detail: 'No throttle point published, so judged by a typical '
+            + `${level === Confidence.HIGH ? critC : warnC}°C`};
+    }
 
     const {level, clauses} = assessHeadroom(tightest, tempC, thresholds);
     return {level, summary, detail: clauses.join(' — ') || 'No throttle point published'};

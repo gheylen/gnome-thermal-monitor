@@ -47,6 +47,19 @@ export function tightestSensor(sensors) {
 }
 
 /**
+ * For sensors that publish no trip point to measure against.
+ *
+ * @template {{tempC: number|null}} T
+ * @param {T[]} sensors
+ * @returns {T|null} null if none could be read.
+ */
+export function hottestSensor(sensors) {
+    const readable = sensors.filter(({tempC}) => tempC !== null);
+    if (readable.length === 0) return null;
+    return readable.reduce((hottest, sensor) => sensor.tempC > hottest.tempC ? sensor : hottest);
+}
+
+/**
  * At or past the temperature the platform tries to hold. On some parts the offset
  * in `MSR_IA32_TEMPERATURE_TARGET` is zero, so the target equals the trip point
  * and says nothing more.

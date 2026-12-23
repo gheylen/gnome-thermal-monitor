@@ -45,8 +45,16 @@
     width: 25em;
 }
 
+.ttm-heading {
+    spacing: 8px;
+}
+
 .ttm-title {
     font-weight: bold;
+}
+
+.ttm-detail {
+    margin-top: 2px;
 }
 
 .ttm-note {
@@ -76,14 +84,9 @@
 }
 
 /* Nothing to report: the theme's own colours, and no pill to draw the eye. */
-.ttm-low,
-.ttm-idle,
-.ttm-unknown {
-    font-weight: normal;
-}
-
 .ttm-state.ttm-low,
 .ttm-state.ttm-idle,
 .ttm-state.ttm-unknown {
     padding: 1px 0;
+    font-weight: normal;
 }

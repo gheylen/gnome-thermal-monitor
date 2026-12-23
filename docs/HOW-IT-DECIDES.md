@@ -24,6 +24,10 @@ last check". The time is the sum of every episode that ended in that interval.
 An episode that began earlier brings its whole length with it, so the time can be
 longer than the interval.
 
+A single episode that outlasts both the interval and the time the panel stays red
+moves no counter until it ends, so it is shown as *Hot* in the meantime. On the machine
+below, the longest of 1.2 million episodes took 116 ms.
+
 The kernel names the underlying bit `THERM_STATUS_PROCHOT`, but in Intel's manual
 it is *Thermal Status*: the core reached the temperature at which its thermal
 control circuit engages. The external PROCHOT# pin, which a voltage regulator can
@@ -39,6 +43,11 @@ When no counter moved, the popup shows the headroom: how far each sensor is belo
 its own throttle point. `coretemp` publishes that point (TjMax) as `tempN_crit`.
 It computes the temperature by subtracting the sensor's reading from the same
 number, so the difference is exact even where the kernel had to guess TjMax.
+
+A laptop maker or a tool can make the CPU throttle earlier than TjMax. `coretemp`
+does not take that into account, so the extension reads the offset itself, from
+`tcc_offset_degree_celsius`, and subtracts it. Where the kernel publishes no offset,
+the throttle point shown is TjMax.
 
 The package and every core are each measured against their own point, and the
 closest one is reported. A single core can be hotter than the package sensor

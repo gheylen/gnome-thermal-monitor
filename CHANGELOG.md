@@ -17,7 +17,7 @@ First release, for GNOME Shell 46 to 51.
   flag suggests one.
 - A popup with one row per component: its state, its reading, and the reason.
 - Headroom measured against each sensor's own throttle point, not a fixed
-  temperature.
+  temperature, and against a lower one where the laptop maker set it.
 - Support for Intel CPUs (`coretemp`, `thermal_throttle`), GPUs (`xe`) and
   NPUs (`intel_vpu`).
 - Experimental support for Intel GPUs on `i915`, and for AMD CPUs (`k10temp`) and

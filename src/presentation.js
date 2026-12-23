@@ -194,20 +194,3 @@ export function throttleNotification({components}) {
             : 'A component is throttling.',
     };
 }
-
-/**
- * Whether a poll deserves a notification: throttling began, and the last one was
- * long enough ago.  A machine that throttles in bursts begins again every minute.
- *
- * Both times are wall-clock, since the monotonic clock stops while the machine
- * sleeps.  A clock that was set back must not silence notifications.
- *
- * @param {import('./domain/monitor.js').Snapshot} snapshot
- * @param {number|null} lastNotifiedMs  Null when none was sent yet.
- * @param {number} nowMs
- * @param {number} intervalMs
- * @returns {boolean}
- */
-export const notificationDue = ({throttleStarted}, lastNotifiedMs, nowMs, intervalMs) =>
-    throttleStarted && (lastNotifiedMs === null || nowMs < lastNotifiedMs
-        || nowMs - lastNotifiedMs >= intervalMs);

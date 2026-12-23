@@ -26,6 +26,7 @@ Everything points inwards. An inner layer never knows what is outside it.
                     │    thresholds.js  the temperature pair   │
                     │    cpu · gpu · npu   assessment rules    │
                     │    monitor.js     the Monitor aggregate  │
+                    │    notifications.js  when to send one    │
                     │    discovery.js   registry → components  │
                     └────────────────▲─────────────────────────┘
                                      │ Sysfs port (injected)
@@ -79,6 +80,7 @@ against the working tree rather than the artifact.
 | `src/domain/cpu.js`, `gpu.js`, `gpu-temperature.js`, `npu.js` | One `assess(reading, previous, context) → Verdict` per hardware class. Pure functions over plain data. Two GPU rules, because a driver that publishes reason registers and one that publishes only temperatures are answering different questions. |
 | `src/domain/temperature.js` | Headroom below a trip point, per channel, each against its own, and the verdict that follows from it: the worse of what the hardware says and what the user asked to be told, worded so it names which of the two spoke. The one thermal judgement that belongs to no particular silicon, so the CPU and AMD GPU rules share it rather than each keeping a copy. |
 | `src/domain/monitor.js` | The `Monitor` aggregate. Reads every component, shares the CPU package temperature between rules, picks the worst level, holds the throttle linger, and detects the notification edge. Produces one `Snapshot`. |
+| `src/domain/notifications.js` | Which poll deserves a notification: one per stretch of throttling, and at most one per interval. |
 | `src/domain/discovery.js` | Turns the driver registry into components, tolerating a driver that throws and refusing duplicate ids. |
 | `src/sysfs/port.js` | The port contract, strict integer parsing, and the natural ordering guarantee. |
 | `src/sysfs/gio.js` | The production port, built on GLib and Gio. Never throws. |

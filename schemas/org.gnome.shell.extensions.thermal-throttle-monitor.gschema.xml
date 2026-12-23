@@ -61,7 +61,7 @@
       <default>10</default>
       <range min="1" max="240"/>
       <summary>Minimum time between notifications (minutes)</summary>
-      <description>Throttling that begins again within this time does not send another notification. Locking the screen starts the time over.</description>
+      <description>Throttling that begins again within this time is announced at the end of it, if it is still going on. Locking the screen starts the time over.</description>
     </key>
 
   </schema>

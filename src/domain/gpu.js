@@ -87,7 +87,8 @@ function assessFrequency(reading) {
         return {
             level: Confidence.LOW,
             summary: 'Below maximum',
-            detail: `${frequencyText(reading)} — P-state or power limit`,
+            detail: `${frequencyText(reading)} — `
+                + (reading.throttled === 0 ? 'no limit active' : 'P-state or power limit'),
         };
 
     return {level: Confidence.LOW, summary: 'Nominal', detail: frequencyText(reading)};

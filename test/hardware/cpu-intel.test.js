@@ -529,3 +529,23 @@ test('of several package zones the hottest is shown, whichever can be read', () 
     assert.equal(discoverOne(files).read().packageTempC, 97);
     assert.equal(discoverOne(zone(1, 'N/A')).read().packageTempC, null);
 });
+
+// intel_tcc_get_offset(): "The effective thermal throttling or TCC activation
+// temperature equals Tjmax - TCC Offset". coretemp.c publishes the default TjMax.
+test('a throttle point that the firmware lowered is the one reported', () => {
+    const files = {
+        ...cores([0]),
+        ...coretemp(78_000),
+        ...filesIn('/sys/class/hwmon/hwmon2',
+            {temp2_label: 'Core 0', temp2_input: 79_000, temp2_crit: 100_000}),
+        '/sys/bus/pci/devices/0000:00:04.0/tcc_offset_degree_celsius': '20',
+    };
+    const reading = discoverOne(files).read();
+    assert.deepEqual([reading.packageTempC, reading.throttlePointC], [78, 80]);
+    assert.deepEqual(reading.coreTemps.map(({tempC, throttlePointC}) => [tempC, throttlePointC]),
+        [[79, 80]]);
+
+    const unpublished = discoverOne({...files, ...coretemp(78_000, {crit: null}),
+        '/sys/class/hwmon/hwmon2/temp1_crit': 'nonsense'}).read();
+    assert.equal(unpublished.throttlePointC, null, 'an offset alone is no throttle point');
+});

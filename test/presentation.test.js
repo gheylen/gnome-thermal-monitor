@@ -9,9 +9,8 @@ import {test} from 'node:test';
 
 import {Confidence} from '../src/domain/confidence.js';
 import {
-    STATES, STYLE_CLASSES, componentRow, isAlert, lingerNote, notificationDue,
-    panelAccessibleName, panelLabel, sectionTitle, stateFor, styleClassFor,
-    throttleNotification, truncate,
+    STATES, STYLE_CLASSES, componentRow, isAlert, lingerNote, panelAccessibleName,
+    panelLabel, sectionTitle, stateFor, styleClassFor, throttleNotification, truncate,
 } from '../src/presentation.js';
 
 const ALL_LEVELS = Object.values(Confidence);
@@ -360,13 +359,4 @@ test('the temperature can be left out of the panel', () => {
     const snapshot = {temperatureC: 95, throttlingCount: 2, components: [{}]};
     assert.equal(panelLabel(snapshot, false), '');
     assert.equal(panelLabel(snapshot, true), '95°C (2)');
-});
-
-test('a notification needs a beginning and some distance from the last one', () => {
-    const began = {throttleStarted: true};
-    assert.equal(notificationDue(began, null, 0, 1000), true, 'the first is never held back');
-    assert.equal(notificationDue(began, 0, 999, 1000), false);
-    assert.equal(notificationDue(began, 0, 1000, 1000), true);
-    assert.equal(notificationDue(began, 5000, 10, 1000), true, 'the clock was set back');
-    assert.equal(notificationDue({throttleStarted: false}, null, 5000, 1000), false);
 });

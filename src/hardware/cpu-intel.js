@@ -12,15 +12,20 @@
 //     `_crit` is TjMax, where the thermal control circuit engages.  `_max` is
 //     ttarget, which the platform tries to stay below; absent on some parts.
 //     Without coretemp, the x86_pkg_temp thermal zone gives a temperature alone.
+//   tcc_offset_degree_celsius
+//     How far below TjMax the firmware or a tool made the circuit engage. coretemp
+//     does not subtract it: `_input` and `_crit` both count from the default TjMax.
 //
 // The package temperature is offered to the Monitor as the shared `packageTempC`.
 
 import {assessCpu} from '../domain/cpu.js';
-import {tightestSensor} from '../domain/temperature.js';
+import {hottestSensor, tightestSensor} from '../domain/temperature.js';
 import {degreesAt, devicesNamed, temperatureChannels} from './hwmon.js';
 
 const CPU_ROOT = '/sys/devices/system/cpu';
 const THERMAL_ROOT = '/sys/class/thermal';
+// Documentation/driver-api/thermal/intel_dptf.rst gives this fixed address.
+const TCC_OFFSET = '/sys/bus/pci/devices/0000:00:04.0/tcc_offset_degree_celsius';
 
 const THROTTLE_COUNT = 'core_throttle_count';
 const THROTTLE_TOTAL_MS = 'core_throttle_total_time_ms';
@@ -121,31 +126,26 @@ const findPackageThermalZones = sysfs => sysfs.list(THERMAL_ROOT)
     .map(zone => `${zone}/temp`);
 
 /**
- * @param {import('../sysfs/port.js').Sysfs} sysfs
- * @param {string[]} paths
- * @returns {number|null}
- */
-function hottest(sysfs, paths) {
-    const readable = paths.map(path => degreesAt(sysfs, path)).filter(tempC => tempC !== null);
-    return readable.length > 0 ? Math.max(...readable) : null;
-}
-
-/**
  * One temperature channel's three numbers. `create_core_attrs()` builds them from
- * the same `temp_data`, so they describe one sensor.
+ * the same `temp_data`, so they describe one sensor. `intel_tcc_get_offset()`: the
+ * circuit engages at "Tjmax" - "TCC Offset".
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string|null} label
  * @param {string} channel  Attribute prefix, e.g. `…/hwmon2/temp2`.
+ * @param {number} tccOffsetC
  * @returns {{label: string|null, tempC: number|null,
  *            throttlePointC: number|null, targetC: number|null}}
  */
-const sensorAt = (sysfs, label, channel) => ({
-    label,
-    tempC: degreesAt(sysfs, `${channel}_input`),
-    throttlePointC: degreesAt(sysfs, `${channel}_crit`),
-    targetC: degreesAt(sysfs, `${channel}_max`),
-});
+function sensorAt(sysfs, label, channel, tccOffsetC) {
+    const tjMaxC = degreesAt(sysfs, `${channel}_crit`);
+    return {
+        label,
+        tempC: degreesAt(sysfs, `${channel}_input`),
+        throttlePointC: tjMaxC === null ? null : tjMaxC - tccOffsetC,
+        targetC: degreesAt(sysfs, `${channel}_max`),
+    };
+}
 
 /**
  * @param {import('../sysfs/port.js').Sysfs} sysfs
@@ -154,13 +154,15 @@ const sensorAt = (sysfs, label, channel) => ({
  * @returns {import('../domain/cpu.js').CpuReading}
  */
 function read(sysfs, {coreGroups, cpuDirs, zones, channels}) {
-    const at = ({label, channel}) => sensorAt(sysfs, label, channel);
+    const tccOffsetC = sysfs.readInt(TCC_OFFSET) ?? 0;
+    const at = ({label, channel}) => sensorAt(sysfs, label, channel, tccOffsetC);
     const packages = channels.packages.map(at);
     const cores = channels.cores.map(at);
     // The panel has room for one temperature.  With several packages it is the
     // one closest to its limit; without any, the core that is.
     const shown = tightestSensor(packages) ?? packages[0]
-        ?? (zones.length > 0 ? {tempC: hottest(sysfs, zones)} : tightestSensor(cores));
+        ?? hottestSensor(zones.map(zone => ({tempC: degreesAt(sysfs, zone)})))
+        ?? tightestSensor(cores);
 
     return {
         cores: coreGroups.map(siblings => siblings.map(dir => ({
