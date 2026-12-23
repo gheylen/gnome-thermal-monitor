@@ -158,7 +158,7 @@ export function panelAccessibleName(snapshot) {
  * @returns {string} '' when the panel needs no explaining.
  */
 export const lingerNote = snapshot =>
-    isLingering(snapshot) ? 'Throttled recently, but not since the last check' : '';
+    isLingering(snapshot) ? 'Throttled recently, none seen at the last check' : '';
 
 /**
  * The heading for one component's popup section.

@@ -132,20 +132,26 @@ function findCoretempChannels(sysfs) {
 }
 
 /**
- * Fallback for systems where coretemp is absent but the thermal framework
- * still publishes the package zone.  The zone index is platform-specific, so
- * match on `type` rather than guessing a number.
+ * Fallback for systems without coretemp: the thermal framework's package zones,
+ * one per socket.  Their numbers are platform-specific, so match on `type`.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
- * @returns {string|null}
+ * @returns {string[]} Temperature files.
  */
-function findPackageThermalZone(sysfs) {
-    for (const entry of sysfs.list(THERMAL_ROOT)) {
-        if (!/^thermal_zone\d+$/.test(entry)) continue;
-        const zone = `${THERMAL_ROOT}/${entry}`;
-        if (sysfs.readText(`${zone}/type`) === 'x86_pkg_temp') return `${zone}/temp`;
-    }
-    return null;
+const findPackageThermalZones = sysfs => sysfs.list(THERMAL_ROOT)
+    .filter(entry => /^thermal_zone\d+$/.test(entry))
+    .map(entry => `${THERMAL_ROOT}/${entry}`)
+    .filter(zone => sysfs.readText(`${zone}/type`) === 'x86_pkg_temp')
+    .map(zone => `${zone}/temp`);
+
+/**
+ * @param {import('../sysfs/port.js').Sysfs} sysfs
+ * @param {string[]} paths
+ * @returns {number|null}
+ */
+function hottest(sysfs, paths) {
+    const readable = paths.map(path => degreesAt(sysfs, path)).filter(tempC => tempC !== null);
+    return readable.length > 0 ? Math.max(...readable) : null;
 }
 
 /**
@@ -179,18 +185,18 @@ const sensorAt = (sysfs, label, channel) => ({
  * with its own history.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
- * @param {{coreGroups: string[][], cpuDirs: string[], zonePath: string|null,
+ * @param {{coreGroups: string[][], cpuDirs: string[], zones: string[],
  *          channels: ReturnType<typeof findCoretempChannels>}} hardware
  * @returns {import('../domain/cpu.js').CpuReading}
  */
-function read(sysfs, {coreGroups, cpuDirs, zonePath, channels}) {
+function read(sysfs, {coreGroups, cpuDirs, zones, channels}) {
     const at = ({label, channel}) => sensorAt(sysfs, label, channel);
     const packages = channels.packages.map(at);
     const cores = channels.cores.map(at);
     // The panel has room for one temperature.  With several packages it is the
     // one closest to its limit; without any, the core that is.
     const shown = tightestSensor(packages) ?? packages[0]
-        ?? (zonePath !== null ? {tempC: degreesAt(sysfs, zonePath)} : tightestSensor(cores));
+        ?? (zones.length > 0 ? {tempC: hottest(sysfs, zones)} : tightestSensor(cores));
 
     return {
         cores: coreGroups.map(siblings => siblings.map(dir => ({
@@ -218,9 +224,9 @@ export default {
         const channels = findCoretempChannels(sysfs);
         // `x86_pkg_temp` gives a temperature and nothing else: its trip points are
         // the programmable thresholds, not TjMax.
-        const zonePath = channels.packages.length === 0 ? findPackageThermalZone(sysfs) : null;
-        if (coreGroups.length + channels.packages.length + channels.cores.length === 0
-            && zonePath === null) return [];
+        const zones = channels.packages.length === 0 ? findPackageThermalZones(sysfs) : [];
+        if (coreGroups.length + channels.packages.length + channels.cores.length
+            + zones.length === 0) return [];
 
         // The package attributes live in the same sysfs group as the core ones
         // and are created with them, so the CPUs that offered a core counter are
@@ -228,7 +234,7 @@ export default {
         const hardware = {
             coreGroups,
             cpuDirs: coreGroups.flat(),
-            zonePath,
+            zones,
             channels,
         };
         return [{

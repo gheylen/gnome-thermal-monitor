@@ -814,8 +814,8 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "{tempC: degreesAt(sysfs, zonePath)}",
-    "to": "{tempC: degreesAt(sysfs, zonePath), throttlePointC: 100}",
+    "from": "{tempC: hottest(sysfs, zones)}",
+    "to": "{tempC: hottest(sysfs, zones), throttlePointC: 100}",
     "describes": "Intel CPU: a throttle point invented on the thermal-zone path"
   },
   {
@@ -1076,7 +1076,7 @@
   },
   {
     "file": "src/presentation.js",
-    "from": "    isLingering(snapshot) ? 'Throttled recently, but not since the last check' : '';",
+    "from": "    isLingering(snapshot) ? 'Throttled recently, none seen at the last check' : '';",
     "to": "    '';",
     "describes": "Presentation: a lingering red panel goes unexplained"
   },
@@ -1163,5 +1163,11 @@
     "from": "nowMs < lastNotifiedMs\n        || ",
     "to": "",
     "describes": "Notification: silenced by a clock that was set back"
+  },
+  {
+    "file": "src/hardware/cpu-intel.js",
+    "from": "Math.max(...readable)",
+    "to": "readable[0]",
+    "describes": "Intel CPU: only the first package zone shown"
   }
 ]

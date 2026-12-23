@@ -67,6 +67,8 @@ maximum lowered by software, for example by a battery-saving tool, is shown as
 "Frequency limited" and stays *Nominal*.
 
 A suspended GPU, Intel or AMD, is shown as *Idle* and not woken to be read.
+An AMD GPU that is awake falls asleep after five seconds without a reading, so an
+update interval below that can keep it awake.
 
 ## Intel NPU
 
@@ -78,7 +80,7 @@ throttle point, the popup mentions that.
 ## AMD
 
 `amdgpu` publishes a critical point for each sensor of a discrete GPU, and those are
-judged like the CPU's headroom above. An integrated one publishes none, so only
+judged like the CPU's headroom above. Most integrated ones publish none, so only
 custom temperatures can warn about it. `k10temp` publishes one only on CPUs older than
 Zen; on Zen there is no throttle point to measure against, so the CPU
 counts as *Warm* from 88 °C and *Hot* from 94 °C unless you set your own, and the

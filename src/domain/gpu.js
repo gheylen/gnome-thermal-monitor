@@ -17,7 +17,7 @@
 //      — so a max below RP0 says somebody asked for less, which is the opposite
 //      of the hardware deciding to throttle.  It never exceeds LOW, which means
 //      a GPU verdict is CONFIRMED, HIGH, IDLE, UNKNOWN or LOW and never MEDIUM:
-//      these drivers publish no distance to a trip point.
+//      these adapters read no trip point.
 
 import {Confidence} from './confidence.js';
 

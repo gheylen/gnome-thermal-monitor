@@ -165,7 +165,7 @@ test('a component title is bounded wherever it is drawn', () => {
 test('a lingering panel explains itself, and nothing else does', () => {
     const component = level => ({id: 'cpu', title: 'CPU', level, summary: '60°C', detail: ''});
     const held = snapshot({level: Confidence.CONFIRMED, components: [component(Confidence.LOW)]});
-    assert.equal(lingerNote(held), 'Throttled recently, but not since the last check');
+    assert.equal(lingerNote(held), 'Throttled recently, none seen at the last check');
     assert.match(panelAccessibleName(held), /: throttled moments ago, CPU 72/);
 
     const live = snapshot({level: Confidence.CONFIRMED,

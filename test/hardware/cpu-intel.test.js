@@ -524,3 +524,11 @@ test('an Atom or pre-Core part, which publishes none, reads null', () => {
     const reading = discoverOne({...cores([0]), ...coretemp(60_000)}).read();
     assert.equal(reading.targetC, null);
 });
+
+test('of several package zones the hottest is shown, whichever can be read', () => {
+    const zone = (n, temp) =>
+        filesIn(`/sys/class/thermal/thermal_zone${n}`, {type: 'x86_pkg_temp', temp});
+    const files = {...zone(1, 40_000), ...zone(2, 97_000), ...zone(3, 'N/A')};
+    assert.equal(discoverOne(files).read().packageTempC, 97);
+    assert.equal(discoverOne(zone(1, 'N/A')).read().packageTempC, null);
+});

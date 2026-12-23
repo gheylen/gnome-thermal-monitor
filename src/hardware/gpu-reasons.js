@@ -11,7 +11,7 @@
 // current and power limits, not heat.
 //
 // Each flag is its own register read, so the set is not a coherent snapshot.  At
-// worst a limit that clears during a poll is named one poll late.
+// worst a limit that clears during a poll is named one poll late or missed.
 
 /**
  * Thermal limits, most specific first. The attribute name is the suffix both
