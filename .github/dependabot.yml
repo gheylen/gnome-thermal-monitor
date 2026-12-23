@@ -24,6 +24,9 @@ updates:
   # few workflow lines, any change to those workflows leaves the rest
   # conflicting. One grouped pull request per week is reviewed once and lands
   # once. Majors stay separate: they can need a workflow change of their own.
+  #
+  # CodeQL is the exception. Its steps refuse to run at different versions, so they
+  # share a pull request for a major too.
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
@@ -32,6 +35,9 @@ updates:
       prefix: "chore(ci)"
     open-pull-requests-limit: 5
     groups:
+      codeql:
+        patterns:
+          - "github/codeql-action/*"
       actions:
         update-types:
           - minor
