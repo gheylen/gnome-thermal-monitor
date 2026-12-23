@@ -1,7 +1,8 @@
 # Working in this repository
 
-A GNOME Shell extension that reports CPU / GPU / NPU thermal throttle state,
-read from kernel hardware counters rather than inferred from temperature.
+A GNOME Shell extension that reports when a CPU or GPU throttles, from what the
+hardware itself reports rather than inferred from temperature. An NPU is shown
+too, but publishes no throttle signal.
 
 ## Orientation
 

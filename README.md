@@ -4,9 +4,10 @@
 [![License: GPL v2 or later](https://img.shields.io/badge/License-GPL_v2+-blue.svg)](LICENSE)
 ![GNOME Shell 46–51](https://img.shields.io/badge/GNOME%20Shell-46–51-4A86CF?logo=gnome&logoColor=white)
 
-A GNOME Shell extension that tells you when your CPU, GPU or NPU is *actually*
-throttling. It reads the counters in which the hardware records its own
-throttling, instead of guessing from a temperature.
+A GNOME Shell extension that tells you when your CPU or GPU is *actually*
+throttling. It reads what the hardware itself reports, instead of guessing from a
+temperature. That works on Intel. AMD hardware does not report it, so there the
+extension warns by temperature.
 
 <img src="assets/screenshot.png" width="400" alt="The panel shows a red pill reading 95°C (2). The popup lists the CPU as Throttled, with two of eight cores throttled since the last check, and two GPU engines and the NPU as Idle.">
 

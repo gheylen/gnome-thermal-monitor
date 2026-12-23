@@ -1,6 +1,6 @@
 {
   "name": "thermal-throttle-monitor",
-  "description": "GNOME Shell extension: colour-coded panel indicator for CPU, GPU, and NPU thermal throttle state, read from kernel hardware counters.",
+  "description": "GNOME Shell extension that shows when the CPU or GPU is throttling, as reported by the hardware itself.",
   "author": "G Heylen",
   "license": "GPL-2.0-or-later",
   "homepage": "https://github.com/gheylen/gnome-thermal-monitor",
