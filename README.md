@@ -79,7 +79,7 @@ Choose **Settings** in the popup, or use the Extensions app.
 | Show Temperature | On | Turn off to show only the icon |
 | Hide When Nominal | Off | Appear only when something is warm, hot or throttled |
 | Keep Showing Throttling | 30 s | How long the panel stays red afterwards |
-| Notifications | Off | Send one when throttling begins, at most every 10 minutes unless you change that. Intel only, because AMD hardware never reports *Throttled* |
+| Notifications | Off | Send one when throttling begins, at most every 10 minutes unless you change that; unlocking the screen starts that time over. Intel only, because AMD hardware never reports *Throttled* |
 | Custom Temperatures | Off | Also warn at CPU and AMD GPU temperatures you choose |
 | Update Interval | 10 s | Time between hardware checks |
 

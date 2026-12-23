@@ -43,7 +43,7 @@ make help         # list the targets, from the Makefile's own comments
 GNOME.
 
 In a Claude Code on the web session, `.claude/hooks/session-start.sh` has already
-installed the npm dev dependencies and the two system packages the gate needs
+installed the npm dev dependencies and two system packages the gate needs
 (`gjs`, `libglib2.0-bin`), so `make check` works from the first command. It is a
 no-op on a local checkout — installing system packages there is the developer's
 own business.
@@ -82,8 +82,8 @@ catching — everything is internally consistent right up until it meets a kerne
 - **Nothing in the read path may throw.** The Sysfs port returns `null` / `[]`,
   adapters return readings full of `null`, rules answer `UNKNOWN`. An exception
   here lands in the compositor.
-- **`CONFIRMED` means a hardware counter said so.** Never raise a verdict's
-  level on inference. Frequency shape and temperature cap at `HIGH`.
+- **`CONFIRMED` means the hardware itself said so.** Never raise a verdict's
+  level on inference. Temperature caps at `HIGH`, frequency at `LOW`.
 - **A temperature is meaningless without its trip point.** TjMax runs from 85 °C
   to 125 °C across the parts `coretemp` knows about, so the CPU rule measures
   headroom below `tempN_crit` rather than against an absolute number — on every

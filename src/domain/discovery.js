@@ -2,11 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // Discovery — turn the driver registry into the component list a Monitor drives.
-//
-// Runs once, at enable().  Its job is to be unshakeable: a driver that throws,
-// returns junk, or collides with another driver's component id must cost that
-// driver its components and nothing more.  The extension has to come up on
-// hardware nobody tested it against.
+// Runs once, at enable(). A driver that throws, returns junk or re-uses a
+// component id loses its own components and no others.
 
 /**
  * @typedef {object} Driver
@@ -21,19 +18,11 @@
  */
 
 /**
- * Turn whatever a driver returned into a component this module vouches for.
+ * Turn whatever a driver returned into a frozen component of a known shape.
  *
- * A copy rather than the original, for two reasons.  `id` is read exactly once
- * and fixed here, because the Monitor keys its previous-reading map and the
- * popup sections by it — a property that answered differently on a later read
- * would silently split one component in two.  And the result is frozen, so
- * nothing downstream can be reshaped after discovery vouched for it.
- *
- * The methods are wrapped rather than copied across.  A driver is free to
- * return a class instance, and `read` and `assess` would then live on its
- * prototype, where a spread does not reach them: the component would pass every
- * check here and throw on the first poll.  Calling through preserves both the
- * methods and their `this`.
+ * `id` is read once, because the Monitor and the popup key by it. The methods are
+ * wrapped rather than copied: on a class instance they live on the prototype,
+ * where a spread does not reach them.
  *
  * @param {unknown} value
  * @returns {import('./monitor.js').Component}
@@ -51,9 +40,7 @@ function normalize(value) {
     if (typeof value.read !== 'function' || typeof value.assess !== 'function')
         throw new TypeError('read and assess must be functions');
 
-    // Optional projections are copied by name, so adding one to the Component
-    // contract means adding it here too. That is deliberate — discovery vouches
-    // for a fixed shape rather than passing through whatever a driver returned.
+    // Copied by name: a new one in the Component contract must be added here.
     const projection = name => typeof value[name] === 'function'
         ? {[name]: reading => value[name](reading)}
         : {};
@@ -95,14 +82,7 @@ export function discoverComponents(drivers, sysfs, onWarning) {
 
         let kept = 0;
         for (const component of discovered) {
-            // Reading a property can run a getter, and a getter can throw.  Doing
-            // that outside a `try` would cost every other driver its components
-            // too — the opposite of what this guard exists for.
-            //
-            // `id` is read once and that value is what everything downstream
-            // sees, because the Monitor keys its previous-reading map and the
-            // popup sections by it: a getter answering differently on a later
-            // read would silently split one component in two.
+            // Reading a property can run a getter, and a getter can throw.
             let claimed;
             try {
                 claimed = normalize(component);
@@ -113,8 +93,7 @@ export function discoverComponents(drivers, sysfs, onWarning) {
             }
 
             if (claimedIds.has(claimed.id)) {
-                // Two drivers claiming one id would silently share a popup section
-                // and a previous-reading slot.  Keep the first; report the clash.
+                // They would share a popup row and a previous reading.
                 onWarning?.(
                     `${driver.name} backend re-used component id "${claimed.id}" — ignored`);
                 continue;

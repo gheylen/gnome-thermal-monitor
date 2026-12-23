@@ -1,13 +1,8 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The two temperatures at which this extension starts caring.
-//
-// They arrive as a pair of independent GSettings integers, so nothing stops a
-// user — or a stray dconf write — from setting the warning above the critical.
-// Ordering them at the boundary means the rest of the domain cannot be handed a
-// pair that makes no sense, rather than each rule having to re-establish that
-// for itself.
+// The two custom temperatures. They are independent settings, so they are put in
+// order here, once, rather than in every rule.
 
 /** Whether this is a usable temperature. */
 const isReading = tempC => typeof tempC === 'number' && Number.isFinite(tempC);

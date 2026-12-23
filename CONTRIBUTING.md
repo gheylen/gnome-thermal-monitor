@@ -23,8 +23,8 @@ Requires Node 22 or later. `make test-gjs` and `make schema` additionally need
 `gjs` and `glib-compile-schemas`, and `make pack` needs `zip` and `unzip`
 (Debian/Ubuntu: `gjs libglib2.0-bin zip unzip`).
 
-`.claude/hooks/session-start.sh` installs all of that automatically in a Claude
-Code on the web session, and does nothing on a local checkout.
+`.claude/hooks/session-start.sh` installs the npm packages, `gjs` and
+`libglib2.0-bin` in a Claude Code on the web session, and does nothing on a local checkout.
 
 ## Before opening a pull request
 
@@ -148,11 +148,11 @@ Three principles to preserve:
 - **Never throw from `discover()` or `read()`.** The Sysfs port returns `null`
   and `[]` on any failure; pass that through as missing data. This code runs
   inside the compositor, and an exception here is the user's whole desktop.
-- **Be honest about confidence.** `CONFIRMED` means a hardware counter said so —
+- **Be honest about confidence.** `CONFIRMED` means the hardware itself said so —
   the CPU's thermal (TCC) event counter, or a GPU's PROCHOT reason flag.
-  Inference from frequency or temperature caps at `HIGH`, and the NPU,
+  Temperature caps at `HIGH`, frequency at `LOW`, and the NPU,
   which publishes neither a signal nor a temperature, never rises above `LOW`. Overstating certainty is the one bug
-  this project cannot have, and that includes the words: the two counters above
+  this project cannot have, and that includes the words: the two signals above
   are named differently because they measure different things.
 - **Give every component a globally unique id**, shaped
   `<category>:<driver>[:<index>]`. Discovery refuses duplicates.

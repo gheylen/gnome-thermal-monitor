@@ -4,7 +4,7 @@
  * Each confidence level has one class, used both on the panel button and on the
  * popup's state labels, so a theme can restyle a level without forking.
  *
- * In the panel, only a throttle that a hardware counter confirmed gets a filled
+ * In the panel, only a throttle that the hardware itself reported gets a filled
  * pill. Hot and Warm are inferred and get an outline, so proof and suspicion
  * differ in shape as well as in colour. The outlined text keeps the panel's own
  * foreground, because the panel is black in GNOME's dark style and white in its
@@ -18,11 +18,11 @@
     border: 2px solid transparent;
     border-radius: 99px;
     padding: 0 6px;
+    spacing: 4px;
 }
 
 .ttm-panel-icon {
     icon-size: 1.09em;
-    margin-right: 4px;
 }
 
 .ttm-panel.ttm-confirmed {

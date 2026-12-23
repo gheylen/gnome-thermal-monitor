@@ -91,9 +91,8 @@ function read(sysfs, gt) {
     const actualMhz = frequency('act');
     const idle = actualMhz === 0;
 
-    // `GT0_PERF_LIMIT_REASONS_MASK` covers exactly the bits the reason files each
-    // pick from, so a status of 0 answers all of them without eight more MMIO
-    // reads.
+    // `GT0_PERF_LIMIT_REASONS_MASK` covers the bits the reason files each pick
+    // from, so a status of 0 answers them all without reading each one.
     const status = idle ? null : throttleReason('status');
     const reason = name => idle || status === 0 ? null : throttleReason(name);
 

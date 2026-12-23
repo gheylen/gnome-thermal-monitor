@@ -137,7 +137,8 @@ export class Monitor {
      * arrives on every step of a spin button, and must neither read sysfs again
      * nor send a notification.
      *
-     * Errors are not reported again: the poll already did.
+     * Errors are not reported here. One that only the new thresholds cause is
+     * reported by the next poll.
      *
      * @param {import('./thresholds.js').Thresholds} thresholds
      * @returns {Snapshot|null} null before the first poll.

@@ -106,7 +106,7 @@ worth considering first if a slow attribute ever turns up.
 The timer runs at the configured interval for as long as the extension is
 enabled, so an unattended-but-unlocked laptop keeps reading sysfs every few
 seconds for a panel nobody is looking at. The count scales with the machine:
-three attributes per logical CPU, two per core temperature channel, and a
+three attributes per logical CPU, three per temperature channel, and a
 handful per GPU engine. On a Core Ultra 7 268V that is 65 reads per poll.
 
 Not while *locked*, though: `metadata.json` declares no `session-modes`, so GNOME Shell
@@ -117,9 +117,8 @@ property worth not losing: adding `unlock-dialog` to `session-modes` would turn
 polling back on for a panel that is not on screen, and `test/release.test.js`
 pins the absence.
 
-For the idle case, pausing would be safe — every counter this extension reads is
-cumulative, so a wider gap between polls loses no event, only delays noticing
-one. It is not done because the lever is not a stable one: the idle monitor and
+For the idle case, pausing would lose no CPU event, because those counters are
+cumulative; a GPU flag that came and went would be missed. It is not done because the lever is not a stable one: the idle monitor and
 `Main.screenShield` are shell internals rather than documented extension API,
 and their shape has moved between releases. The
 saving left over, on an idle and unlocked machine, does not justify it.
@@ -184,7 +183,7 @@ a statement about the figure on screen.
 ### Both CPU drivers can theoretically discover at once
 `cpu:intel` matches `coretemp` / `x86_pkg_temp`; `cpu:amd` matches `k10temp`.
 No shipping machine exposes both. If one did, the ids stay distinct, so nothing
-corrupts — the popup would simply show two sections titled "CPU", and the first
+corrupts — the popup would simply show "CPU (1)" and "CPU (2)", and the first
 one discovered would supply the shared package temperature. Making the `cpu`
 category exclusive would add a concept to the registry to solve a problem nobody
 has.
@@ -219,24 +218,14 @@ than left for the next reader to find in a diff.
 `src/sysfs/gio.js` exports `gioSysfs` rather than a factory called from
 `enable()`. The extension review guidelines forbid creating objects during
 initialisation but explicitly permit "static data structures and instances of
-built-in JavaScript objects" — this is a frozen record of three plain functions
+built-in JavaScript objects" — this is a frozen record of four plain functions
 holding no GObject and no resources, so it qualifies. A factory would be more
 symmetrical with the composition root in `extension.js`; it would also be
 ceremony for no gain.
 
-### The xe throttle gate is reasoned, not observed
-`src/domain/gpu.js` honours the thermal reason flags and `reason_prochot` only
-when `throttle/status` is not explicitly `0`, so a latched reason bit cannot
-produce `CONFIRMED` while the driver says nothing is throttling. That ordering
-follows from the register names and from this project's rule about not
-overstating, not from watching a real GT latch a bit. If an xe GPU is ever seen
-setting a reason without setting status during a genuine throttle, this gate is
-what would hide it — the popup would fall back to the frequency shape.
-
 ### GPU idle detection matches the C6 substring, not an exact state list
 `src/hardware/gpu-xe.js` treats any `gtidle/idle_status` containing `c6` as
-parked, which covers the render (`rc6`) and media (`mc6`) engines without
-pinning the exact string set the driver emits. If the xe driver renames those
+parked, which matches the driver's `gt-c6` without pinning the exact string. If the xe driver renames those
 states, this degrades to "not idle" — a `LOW` verdict rather than `IDLE`, which
 is wrong but not alarming. Pinning the exact set would need the kernel's own
 list, which is not published as a stable sysfs ABI.

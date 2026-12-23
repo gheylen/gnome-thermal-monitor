@@ -70,8 +70,8 @@ function assessFrequency(reading) {
     if (!hasCeiling(reading))
         return {level: Confidence.UNKNOWN, summary: 'No data', detail: frequencyText(reading)};
 
-    // Both drivers initialise `max_freq` to exactly `rp0`, so any difference is
-    // somebody having asked for less.
+    // Both drivers initialise `max_freq` to exactly `rp0`, so a lower value was
+    // set by software.
     if (maxMhz !== null && maxMhz < rp0Mhz)
         return {
             level: Confidence.LOW,
@@ -112,7 +112,8 @@ export function assessGpu(reading, _previous, _context) {
     // does not publish it reads null, which is not a denial.
     //
     // It is read separately from the flags, so a throttle beginning in between
-    // can show status 0 beside prochot 1. The next poll reports that one.
+    // can show status 0 beside prochot 1. The next poll reports it if it is still
+    // asserted.
     const limited = reading.throttled !== 0;
 
     if (limited && reading.prochot === 1)

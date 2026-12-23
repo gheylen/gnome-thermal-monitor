@@ -21,8 +21,8 @@
  */
 export const THERMAL_REASONS = Object.freeze([
     {attribute: 'thermal', label: 'thermal'},
-    // Running Average Thermal Limit: a sustained thermal budget rather than an
-    // instantaneous trip. Present on Crescent Island, where `thermal` is not.
+    // Running Average Thermal Limit: a sustained budget rather than an instant
+    // trip. Published beside `thermal`; Crescent Island has neither.
     {attribute: 'ratl', label: 'thermal (running average limit)'},
     {attribute: 'vr_thermalert', label: 'voltage regulator thermal alert'},
     // Crescent Island's set. Absent — and so null — on every consumer part.

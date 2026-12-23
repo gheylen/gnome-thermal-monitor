@@ -81,7 +81,7 @@ against the working tree rather than the artifact.
 | `src/domain/monitor.js` | The `Monitor` aggregate. Reads every component, shares the CPU package temperature between rules, picks the worst level, holds the throttle linger, and detects the notification edge. Produces one `Snapshot`. |
 | `src/domain/discovery.js` | Turns the driver registry into components, tolerating a driver that throws and refusing duplicate ids. |
 | `src/sysfs/port.js` | The port contract, strict integer parsing, and the natural ordering guarantee. |
-| `src/sysfs/gio.js` | The production port, built on `Gio.File`. Never throws. |
+| `src/sysfs/gio.js` | The production port, built on GLib and Gio. Never throws. |
 | `src/hardware/*.js` | Discovery and reading for one kernel driver. Owns sysfs paths and nothing else. |
 | `src/hardware/hwmon.js` | The hwmon layout the CPU and AMD GPU backends share: find a device by driver name, pair a `tempN_label` with the attributes beside it, convert millidegrees. Knows no chip. |
 | `src/hardware/index.js` | The registry: `DRIVERS` and `CATEGORY_WARNINGS`. |
@@ -111,7 +111,8 @@ against the working tree rather than the artifact.
 
 A settings change does **not** repeat that walk. `Monitor.reassess()` re-answers
 the last poll's readings against the new thresholds and touches none of the
-poll's state — not the delta window, not the linger, not the notification edge.
+poll's state: not the delta window, not the notification edge. It never opens or
+extends the linger, though it closes one that has expired.
 A spin button writes on every step, and polling for each would read all of sysfs
 inside the compositor and chop the throttle-delta window into slivers a burst
 could hide between. Changing the poll interval re-arms the timer and does not
@@ -131,7 +132,7 @@ the worse wins, and the wording attributes a level the hardware did not ask for
 to the person who did.
 
 **Confidence is the ubiquitous language.** The project exists because a
-temperature is not a throttle. Only a hardware counter earns `CONFIRMED`:
+temperature is not a throttle. Only the hardware itself earns `CONFIRMED`:
 the CPU's per-core thermal (TCC) event counter, or a GPU driver's PROCHOT
 reason flag. The two are deliberately worded differently — see `src/domain/cpu.js`
 for why the kernel's `THERM_STATUS_PROCHOT` is not the PROCHOT# pin.

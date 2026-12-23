@@ -44,10 +44,8 @@ function findGts(sysfs) {
             for (const gt of sysfs.list(tilePath).filter(name => /^gt\d+$/.test(name))) {
                 const gtPath = `${tilePath}/${gt}`;
                 const freqDir = `${gtPath}/freq0`;
-                // Hold discovery to the same bar the rule applies: a ceiling
-                // that is present but unreadable or zero would give a section
-                // that says "no data" forever, while still counting as a GPU
-                // found and so suppressing the "no supported GPU" warning.
+                // A ceiling that reads as nothing would give a row that says "No
+                // data" for ever, and hide the warning that no GPU was found.
                 if (!(sysfs.readInt(`${freqDir}/rp0_freq`) > 0)) continue;
                 gts.push({
                     label: labelFor(sysfs.readText(`${gtPath}/gtidle/name`), gt),
@@ -65,27 +63,10 @@ function findGts(sysfs) {
 /**
  * Read one GT without waking the GPU that owns it.
  *
- * Almost everything xe publishes about a GT's *current* state is behind
- * `guard(xe_pm_runtime)`, and that guard is not a "read it if it happens to be
- * awake": `xe_pm.h` defines it over `xe_pm_runtime_get()`, which ends in an
- * unconditional `pm_runtime_resume()`.  `act_freq`, `cur_freq`, `max_freq` and
- * `gtidle/idle_status` all carry it, so *any* of them resumes a suspended
- * device.  Only `rp0_freq` and `rpn_freq` are guard-free.
- *
- * Skipping the throttle registers on a parked GT therefore cannot save the
- * wake — by the time we know the GT is parked, we have already woken it, and
- * asking again a second later resets an autosuspend delay of 1000 ms.  (This
- * is where xe differs from i915, whose `act_freq_mhz` goes through
- * `with_intel_runtime_pm_if_in_use` and answers 0 without resuming.)
- *
- * So ask the PM core instead.  `power/runtime_status` is a device attribute of
- * the driver model, not of xe; `rpm_status_show()` formats a field and returns.
- * A suspended device is not executing anything and cannot be throttling, so its
- * whole reading is answered without touching one guarded attribute.
- *
- * The skip below the check is still worth keeping, but for the other reason:
- * once the device is awake, a parked GT's throttle registers cannot mean
- * anything, so there is no sense reading them.
+ * `act_freq`, `cur_freq`, `max_freq` and `gtidle/idle_status` all take
+ * `guard(xe_pm_runtime)`, which resumes a suspended device; only `rp0_freq` and
+ * `rpn_freq` do not. So the PM core is asked first, and a suspended GPU is
+ * answered without touching a guarded attribute.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {{devicePath: string, freqDir: string, idlePath: string, throttleDir: string}} gt
@@ -105,9 +86,7 @@ function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
             prochot: null,
         };
 
-    // `idle_status` reports the GT's idle state: `xe_gt_idle.c` renders it
-    // "gt-c0" or "gt-c6".  Any C6 state means the engine is parked; act_freq 0
-    // says the same thing when the idle node is missing.
+    // `xe_gt_idle.c` renders "gt-c0" or "gt-c6", and C6 means parked.
     const idleStatus = sysfs.readText(idlePath)?.toLowerCase() ?? null;
     const actualMhz = frequency('act');
     const idle = actualMhz === 0 || (idleStatus !== null && idleStatus.includes('c6'));
@@ -115,24 +94,15 @@ function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
     const throttleAttribute = name =>
         idle ? null : sysfs.readInt(`${throttleDir}/${name}`);
 
-    // `status` is the OR of every reason this platform publishes, taken from the
-    // same register in the same read: `THROTTLE_ATTR_RO(status, U32_MAX)` masks
-    // nothing, and `xe_gt_throttle_get_limit_reasons()` has already reduced the
-    // register to the platform's mask.  So a status of 0 *is* every flag being
-    // 0, and reading them would be seven more MMIO reads of a register that has
-    // already answered — each one behind its own `guard(xe_pm_runtime)`.
-    //
-    // A limit asserting between the two reads shows status 0 and would show a
-    // reason 1.  Skipping it loses nothing: the rule discards the reasons when
-    // status is 0 anyway, and reports on the next poll.
+    // `status` is the OR of every reason, from the same register:
+    // `THROTTLE_ATTR_RO(status, U32_MAX)`. A status of 0 answers them all without
+    // reading each one.
     const status = throttleAttribute('status');
     const reason = name => status === 0 ? null : throttleAttribute(`reason_${name}`);
 
     return {
-        // `xe_gt_freq.c`: `act_freq` is "the actual resolved frequency decided by
-        // PCODE", `cur_freq` only "the current one requested by GuC PC".  A GPU
-        // being held back is exactly where the two differ, so the request stands
-        // in only when the real clock is unreadable.
+        // `act_freq` is the real clock and `cur_freq` only what was requested.
+        // They differ exactly when a GPU is held back.
         currentMhz: actualMhz ?? frequency('cur'),
         maxMhz: frequency('max'),
         rp0Mhz: frequency('rp0'),

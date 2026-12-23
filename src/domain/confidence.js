@@ -9,18 +9,18 @@
 
 export const Confidence = Object.freeze({
     /**
-     * A hardware counter said so: the CPU's thermal (TCC) event counter, or a
+     * The hardware said so: the CPU's thermal (TCC) event counter, or a
      * GPU driver's PROCHOT reason flag. Proof, and the only level that is.
      */
     CONFIRMED: 'confirmed',
     /**
-     * A thermal limit a GPU reports, a sensor at its own trip point, or the
-     * custom "hot" temperature.
+     * A thermal limit a GPU reports, a sensor at its own trip point, the custom
+     * "hot" temperature, or the assumed one on a CPU without a trip point.
      */
     HIGH: 'high',
     /**
-     * A sensor within 10 °C of its own trip point, or the custom "warm"
-     * temperature.
+     * A sensor within 10 °C of its trip point or past its platform's target, the
+     * custom "warm" temperature, or the assumed one.
      */
     MEDIUM: 'medium',
     /**

@@ -14,7 +14,7 @@
 
 ## Checklist
 
-- [ ] `make check` passes — the whole gate, which is what CI runs
+- [ ] `make check` passes — the offline gate, which CI runs too
 - [ ] New runtime-independent logic has tests under `test/`
 - [ ] A changed rule has a mutant in `tools/mutants.json`, and `make mutate` is green
 - [ ] `make test-shell` passes and its screenshots look right, if the UI changed (needs GNOME)

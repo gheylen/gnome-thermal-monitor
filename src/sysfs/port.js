@@ -35,8 +35,8 @@ export function parseInteger(text) {
 }
 
 /**
- * Natural order: `cpu2` before `cpu10`. The kernel promises no order, and
- * adapters index into the result across polls.
+ * Natural order: `cpu2` before `cpu10`. The kernel promises none, and adapters
+ * number components by it.
  *
  * @param {string} a
  * @param {string} b

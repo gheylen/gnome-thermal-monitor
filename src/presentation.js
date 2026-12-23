@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Presentation — how a Snapshot reads on screen. Pure, so every string the user
-// can see is covered by plain-Node tests.
+// Presentation — how a Snapshot reads on screen. Pure, so its wording is covered
+// by plain-Node tests.
 
 import {Confidence, isThrottling} from './domain/confidence.js';
 
 /**
- * What each level is called on screen.  "Throttled" is reserved for the level a
- * hardware counter earns; everything below it describes heat, not throttling.
+ * What each level is called on screen. "Throttled" is reserved for what the
+ * hardware itself reports; everything below it describes heat, not throttling.
  *
  * @type {Readonly<Record<import('./domain/confidence.js').Level, string>>}
  */
@@ -43,8 +43,8 @@ const ALERT = new Set([Confidence.CONFIRMED, Confidence.HIGH]);
 const temperatureText = temperatureC => temperatureC !== null ? `${temperatureC}°C` : '?°C';
 
 /**
- * Shorten `text` to at most `limit` characters. Counted in code points, so the
- * cut cannot split a surrogate pair.
+ * Cut `text` after `limit` characters and add an ellipsis. Counted in code
+ * points, so the cut cannot split a surrogate pair.
  *
  * @param {string} text
  * @param {number} limit

@@ -46,8 +46,8 @@ shows. The panel shows the package temperature: of several sockets the one close
 its limit, and on a CPU without a package sensor its closest core.
 
 *Warm* starts 10 °C below the throttle point. The kernel draws the line in the
-same place: `therm_throt.c` ignores throttle interrupts from further away as
-spikes. On a CPU that publishes a target temperature below its throttle point,
+same place: `therm_throt.c` counts a throttle that begins further away, but treats it
+as a spike and does not time it. On a CPU that publishes a target temperature below its throttle point,
 passing that target is also *Warm*.
 
 Custom temperatures, off by default, are compared with the package temperature,
@@ -74,7 +74,7 @@ update interval below that can keep it awake.
 
 The NPU publishes its clock and its busy time, and nothing about throttling.
 Running below maximum is just as consistent with a light workload, so an active
-NPU is never more than *Nominal*. If the CPU, which shares its die, is close to its
+NPU is never more than *Nominal*. If the CPU, which shares its package, is close to its
 throttle point, the popup mentions that.
 
 ## AMD

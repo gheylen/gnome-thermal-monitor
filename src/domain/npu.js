@@ -63,8 +63,8 @@ function describeActivity(reading, previous, {packageTempC, packageThrottlePoint
 }
 
 /**
- * A CPU near its trip point is the likeliest reason for a slow NPU, since they
- * share a die. Worded as a fact about the CPU, and only where it publishes a trip
+ * A CPU near its trip point is a likely reason for a slow NPU, since they share a
+ * package. Worded as a fact about the CPU, and only where it publishes a trip
  * point.
  *
  * @param {number|null} packageTempC

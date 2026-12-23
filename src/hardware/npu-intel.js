@@ -4,30 +4,16 @@
 // Intel NPU adapter (intel_vpu) — Core Ultra / Meteor Lake and later.
 //
 // Identified by the `npu_*` attributes under /sys/class/accel/accel*/device/.
-// `npu_current_frequency_mhz` needs Linux 6.15, although the driver is older.
+// `npu_current_frequency_mhz` needs Linux 6.15, although the driver is older. It
+// reads 0 while the device is suspended and does not wake it.
 //
-// Current kernels keep `npu_max_frequency_mhz` and `npu_current_frequency_mhz` as
-// aliases for `freq/hw_max_freq` and `freq/current_freq`.  Neither wakes the
-// device: the max is a PLL ratio held in driver state, and `current_freq_show`
-// takes `pm_runtime_get_if_active` and reports 0 rather than resuming, which is
-// why the rule reads 0 as idle.
+// `freq/set_max_freq` is the ceiling somebody configured. `ivpu_sysfs.c`
+// publishes it from `IVPU_HW_IP_50XX` on, so Meteor Lake and Lunar Lake have
+// none.
 //
-// `freq/set_max_freq` is the ceiling somebody configured, as opposed to the one
-// the silicon has.  `ivpu_sysfs.c` adds it — and `set_min_freq` — to the `freq`
-// group only for `ivpu_hw_ip_gen(vdev) >= IVPU_HW_IP_50XX`, so it is absent on
-// Meteor Lake and Lunar Lake and reads null there.  `set_max_freq_show()` renders
-// `pll.cfg_max_ratio` straight out of driver state, taking no lock and no runtime
-// PM reference, and the store path clamps to the hardware limits — so it is both
-// free to read and never above `hw_max_freq`.  Preferring it as the denominator
-// is what stops a firmware-capped NPU reporting a percentage of a ceiling it has
-// been told it may not reach.
-//
-// `npu_busy_time_us` is the one attribute with a cost.  It takes the driver's
-// `submitted_jobs_lock`, and `ivpu_sysfs.c` says so in as many words: reading
-// it "too often ... may have an impact on job submission performance", with a
-// recommended period of 1 second.  That is the reason the poll interval's floor
-// is 1 s and not lower; anything shorter would contend with job submission on a
-// machine actually using its NPU.
+// `npu_busy_time_us` takes the driver's job submission lock, and its
+// documentation recommends reading it no more than once a second. That is why the
+// update interval cannot go below 1 second.
 
 import {assessNpu} from '../domain/npu.js';
 
@@ -57,9 +43,8 @@ function read(sysfs, devicePath) {
 
     return {
         currentMhz: sysfs.readInt(`${devicePath}/${CURRENT_FREQ}`),
-        // The ceiling actually in force: the configured one where the generation
-        // publishes it, the hardware one everywhere else.  `null > 0` is false,
-        // so an absent or unreadable attribute falls through.
+        // `null > 0` is false, so an absent attribute falls through to the
+        // hardware's.
         maxMhz: configuredMaxMhz > 0 ? configuredMaxMhz : hardwareMaxMhz,
         hardwareMaxMhz,
         busyUs: sysfs.readInt(`${devicePath}/npu_busy_time_us`),

@@ -8,6 +8,7 @@
 // elsewhere, so the states drawn here are hand-written snapshots — a machine
 // cannot be asked to throttle on cue.
 
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
@@ -200,6 +201,21 @@ async function run() {
     check('no state label is pushed out of its row', rowFits);
 
     actor._render(snapshotOf('confirmed'));
+    const gap = () => {
+        const [icon, label] = [actor._icon, actor._label].map(part => part.get_transformed_extents());
+        return Math.round(Math.max(label.get_x() - icon.get_x() - icon.get_width(),
+            icon.get_x() - label.get_x() - label.get_width()));
+    };
+    const leftToRight = gap();
+    const mirrored = [actor, actor.menu.actor];
+    mirrored.forEach(part => part.set_text_direction(Clutter.TextDirection.RTL));
+    await sleep(300);
+    await shoot('right-to-left');
+    say(`#   icon to label: ${leftToRight} px, mirrored ${gap()} px`);
+    check('a right-to-left panel keeps the gap beside its icon', leftToRight > 0 && gap() === leftToRight);
+    mirrored.forEach(part => part.set_text_direction(Clutter.TextDirection.LTR));
+    await sleep(300);
+
     const desktop = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
     desktop.set_double('text-scaling-factor', 1.5);
     await sleep(500);

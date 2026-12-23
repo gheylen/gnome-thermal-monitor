@@ -3,28 +3,13 @@
 
 // AMD GPU adapter (amdgpu) — EXPERIMENTAL, not yet validated on hardware.
 //
-// `amdgpu_pm.c` registers one hwmon device per card, named after the driver, and
-// documents its temperature interface in as many words:
+// `amdgpu_pm.c` registers one hwmon device per card, with up to three labelled
+// channels: edge, junction and mem. Each has its own `_crit`, except on most
+// APUs. `_emergency` is not read: there the card shuts down, which is not
+// throttling.
 //
-//   temp[1-3]_input      on-die temperature, millidegrees
-//   temp[1-3]_label      "edge", "junction", "mem" — `temp_label[]` in that file
-//   temp[1-3]_crit       "temperature critical max value"
-//   temp[1-3]_emergency  "temperature emergency max value (asic shutdown)"
-//   freq1_input          the gfx/compute clock, in hertz
-//
-// Only channel 1 exists on pre-SOC15 parts; junction and memory arrive with the
-// SOC15 dGPUs.  Each channel carries its own `_crit`, except on APUs, so this adapter hands the
-// rule a sensor per channel and lets it measure each against its own trip point,
-// exactly as the Intel CPU adapter does with `coretemp`'s cores.
-//
-// `_emergency` is deliberately not read.  It is the temperature at which the
-// ASIC shuts itself down, which is a different event from throttling and would
-// be a second trip point in a popup that has room for one.
-//
-// What is missing, and why this backend cannot reach CONFIRMED: amdgpu publishes
-// no per-reason throttle flags as text.  Its throttle status is a field inside
-// `gpu_metrics`, a versioned binary struct whose layout moves with the firmware.
-// See `src/domain/gpu-temperature.js`.
+// CONFIRMED is out of reach: the throttle status is a field in `gpu_metrics`, a
+// binary struct whose layout changes with its version.
 
 import {assessGpuTemperature} from '../domain/gpu-temperature.js';
 import {degreesAt, devicesNamed, temperatureChannels} from './hwmon.js';
@@ -36,11 +21,9 @@ const DRIVER = 'amdgpu';
 const HZ_PER_MHZ = 1_000_000;
 
 /**
- * The channels this card has a sensor behind.
- *
- * Judged by the file being there and not by reading it: a suspended card refuses
- * the read, and must not go missing for the session because it was asleep when
- * the extension started.
+ * The channels this card has a sensor behind, judged by the file existing. A
+ * suspended card can refuse the read, and must not go missing because it was
+ * asleep when the extension started.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string} device
@@ -72,9 +55,7 @@ function read(sysfs, {device, channels}) {
             throttlePointC: degreesAt(sysfs, `${channel}_crit`),
             targetC: null, // amdgpu publishes no equivalent of ttarget.
         })),
-        // Rounded rather than truncated, for the reason `degreesAt` is: a clock
-        // reported one unit low is a clock that never quite reaches its own
-        // maximum. `null > 0` is false, so an absent attribute stays absent.
+        // `null > 0` is false, so an absent attribute stays absent.
         currentMhz: hertz > 0 ? Math.round(hertz / HZ_PER_MHZ) : null,
     };
 }

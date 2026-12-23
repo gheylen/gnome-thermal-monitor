@@ -61,7 +61,7 @@ function pastTarget({tempC, throttlePointC, targetC}) {
 
 /**
  * What the hardware alone makes of this sensor. The target can only add a
- * warning: on some parts it lies a mere 3 °C below the trip point.
+ * warning: it can lie closer to the trip point than `NEAR_THROTTLE_C`.
  *
  * @param {{tempC: number, throttlePointC: number, targetC?: number|null}|null} tightest
  * @returns {import('./confidence.js').Level}

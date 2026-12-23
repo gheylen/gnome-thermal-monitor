@@ -22,7 +22,7 @@
       <default>94</default>
       <range min="50" max="125"/>
       <summary>Critical temperature (°C)</summary>
-      <description>With custom-temperatures, report the CPU or an AMD GPU as Hot at or above this temperature, even where the hardware still has headroom. Never reported as Throttled: only a hardware counter does that.</description>
+      <description>With custom-temperatures, report the CPU or an AMD GPU as Hot at or above this temperature, even where the hardware still has headroom. Never reported as Throttled: only the hardware itself can say that.</description>
     </key>
 
     <key name="poll-interval" type="i">
@@ -54,14 +54,14 @@
     <key name="notify-on-throttle" type="b">
       <default>false</default>
       <summary>Send a notification when throttling begins</summary>
-      <description>Only throttling recorded by a hardware counter sends a notification.</description>
+      <description>Only throttling that the hardware itself reports sends a notification.</description>
     </key>
 
     <key name="notify-interval" type="i">
       <default>10</default>
       <range min="1" max="240"/>
       <summary>Minimum time between notifications (minutes)</summary>
-      <description>Throttling that begins again within this time does not send another notification.</description>
+      <description>Throttling that begins again within this time does not send another notification. Locking the screen starts the time over.</description>
     </key>
 
   </schema>
