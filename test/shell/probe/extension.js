@@ -90,8 +90,11 @@ function snapshotOf(state, over = {}) {
             level === 'low'
                 ? {id: 'gpu', title: 'GPU — Render', level: 'low', summary: 'Nominal',
                     detail: '1900 / 2000 MHz'}
-                : {id: 'gpu', title: 'GPU — Render', level: 'high', summary: 'Thermal limit',
-                    detail: '1350 / 2000 MHz — voltage regulator thermal alert'},
+                : level === 'confirmed'
+                    ? {id: 'gpu', title: 'GPU — Render', level, summary: 'Throttled',
+                        detail: '1350 / 2000 MHz — slowed down by voltage regulator heat'}
+                    : {id: 'gpu', title: 'GPU — Render', level: 'low', summary: 'Below maximum',
+                        detail: '1350 / 2000 MHz — P-state or power limit'},
             {id: 'media', title: 'GPU — Media/Codec', level: 'idle', summary: 'Idle',
                 detail: '0 / 1200 MHz'},
             {id: 'npu', title: 'NPU', level: 'low', summary: 'Active',

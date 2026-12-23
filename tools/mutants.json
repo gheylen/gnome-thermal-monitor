@@ -117,12 +117,6 @@
     "describes": "AMD CPU: sensor preference reversed"
   },
   {
-    "file": "src/domain/gpu.js",
-    "from": "if (limited && reading.prochot === 1)",
-    "to": "if (limited && reading.prochot === 2)",
-    "describes": "GPU: PROCHOT flag never matches"
-  },
-  {
     "file": "src/hardware/npu-intel.js",
     "from": "maxMhz: configuredMaxMhz > 0 ? configuredMaxMhz : hardwareMaxMhz,",
     "to": "maxMhz: hardwareMaxMhz,",
@@ -258,13 +252,13 @@
     "file": "src/hardware/gpu-reasons.js",
     "from": "{attribute: 'ratl', label:",
     "to": "{attribute: 'pl1', label:",
-    "describes": "GPU: a sustained power limit presented as heat"
+    "describes": "GPU: a sustained power limit counts as throttling"
   },
   {
     "file": "src/domain/gpu.js",
-    "from": "if (limited && reading.thermalReason)",
-    "to": "if (limited && !reading.thermalReason)",
-    "describes": "GPU: the thermal reason is reported only when there is none"
+    "from": "if (limited && reading.slowedBy !== null)",
+    "to": "if (limited && reading.slowedBy === null)",
+    "describes": "GPU: a reason is reported only when there is none"
   },
   {
     "file": "src/domain/gpu.js",
@@ -1241,5 +1235,11 @@
     "from": "            rp0Mhz: null,\n",
     "to": "            rp0Mhz: await frequency('rp0'),\n",
     "describes": "Xe: a sleeping GPU woken to ask for its ceiling"
+  },
+  {
+    "file": "src/hardware/gpu-reasons.js",
+    "from": "{attribute: 'prochot', label:",
+    "to": "{attribute: 'pl2', label:",
+    "describes": "GPU: PROCHOT is not read"
   }
 ]

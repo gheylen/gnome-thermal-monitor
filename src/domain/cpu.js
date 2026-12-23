@@ -6,7 +6,7 @@
 // The headline signal is the number of cores that entered a thermal throttle
 // since the previous poll.  Only the chip itself sets that bit, which makes it
 // proof rather than inference — one of the two signals in this extension that
-// earn CONFIRMED (the other is the GPU drivers' PROCHOT reason flag; see
+// earn CONFIRMED (the other is the GPU drivers' throttle reason flags; see
 // src/domain/gpu.js).
 //
 // Two counters from `therm_throt.c`, for each core and for the package:

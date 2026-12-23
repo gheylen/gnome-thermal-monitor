@@ -4,9 +4,9 @@
 // Integrated GPU rules, shared by the xe and i915 adapters. Two tiers of
 // evidence:
 //
-// Throttle reason flags. PROCHOT is proof; another thermal flag is strong. Which
-// flags are thermal is in src/hardware/gpu-reasons.js. The legacy i915 layout has
-// none.
+// Throttle reason flags: the driver's own report that the GPU was slowed down, and
+// by what. Which ones count is in src/hardware/gpu-reasons.js. The legacy i915 layout
+// has none.
 //
 // Frequency shape, never above LOW. `max_freq` is a request that software lowers,
 // TLP and gamemode among them, which is not the hardware throttling.
@@ -23,12 +23,9 @@ import {Confidence} from './confidence.js';
  * @property {number|null} rp0Mhz      Hardware boost ceiling; the yardstick.
  * @property {boolean} idle            Render/media engines parked.
  *
- * @property {string|null} thermalReason
- *   The thermal limit this GT reports as asserted, already named by the
- *   adapter — "thermal", "SoC thermal", and so on — or null if none is, or if
- *   the platform publishes none to read. Which flags count as thermal is
- *   hardware knowledge and lives in `src/hardware/gpu-reasons.js`.
- * @property {number|null} prochot   PROCHOT reason flag, or null if unreadable.
+ * @property {string|null} slowedBy
+ *   What the driver says slowed this GT down, already named by the adapter, or null
+ *   if nothing did or the platform does not say. A power limit does not count.
  * @property {number|null} throttled Any limit is active — power included.
  */
 
@@ -115,18 +112,15 @@ export function assessGpu(reading, _previous, _context) {
     // does not publish it reads null, which is not a denial.
     //
     // It is read separately from the flags, so a throttle beginning in between
-    // can show status 0 beside prochot 1. The next poll reports it if it is still
+    // can show status 0 beside a reason. The next poll reports it if it is still
     // asserted.
     const limited = reading.throttled !== 0;
 
-    if (limited && reading.prochot === 1)
-        return {level: Confidence.CONFIRMED, summary: 'Throttled', detail: `${frequency} — PROCHOT`};
-
-    if (limited && reading.thermalReason)
+    if (limited && reading.slowedBy !== null)
         return {
-            level: Confidence.HIGH,
-            summary: 'Thermal limit',
-            detail: `${frequency} — ${reading.thermalReason}`,
+            level: Confidence.CONFIRMED,
+            summary: 'Throttled',
+            detail: `${frequency} — slowed down by ${reading.slowedBy}`,
         };
 
     return assessFrequency(reading);

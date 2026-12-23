@@ -5,8 +5,7 @@
 //
 // The evidence it weighs, and how much each is worth, comes from the kernel:
 //
-//   throttle_reason_prochot / reason_prochot   proof — CONFIRMED
-//   throttle_reason_thermal / reason_thermal   strong — HIGH
+//   throttle_reason_*  / reason_*             what slowed it down — CONFIRMED
 //   throttle_reason_status  / status           1 whenever *any* limit is
 //       asserted, power limits included. On a laptop GPU the sustained power
 //       limit (PL1) is asserted under nearly every real workload, so this on
@@ -28,7 +27,7 @@ const hot = {packageTempC: 90, thresholds: new Thresholds(85, 95)};
 
 const gpu = (over = {}) => ({
     currentMhz: 1500, maxMhz: RP0, rp0Mhz: RP0, idle: false,
-    throttled: 0, thermalReason: null, prochot: 0, ...over,
+    throttled: 0, slowedBy: null, ...over,
 });
 
 // ── Guards ────────────────────────────────────────────────────────────────
@@ -44,46 +43,36 @@ test('a parked engine is IDLE, not throttled', () => {
 });
 
 test('a parked engine is IDLE even with a throttle flag still set', () => {
-    assert.equal(assessGpu(gpu({idle: true, throttled: 1, prochot: 1}), null, cool).level,
+    assert.equal(assessGpu(gpu({idle: true, throttled: 1, slowedBy: 'heat'}), null, cool).level,
         Confidence.IDLE);
 });
 
 // ── Reason flags ──────────────────────────────────────────────────────────
 
-test('a PROCHOT flag while limited is proof → CONFIRMED', () => {
-    const verdict = assessGpu(gpu({throttled: 1, prochot: 1}), null, cool);
-    assert.equal(verdict.level, Confidence.CONFIRMED);
-    assert.match(verdict.detail, /PROCHOT/);
-});
-
-test('a thermal flag while limited is strong but not proof → HIGH', () => {
-    const verdict = assessGpu(gpu({throttled: 1, thermalReason: 'thermal'}), null, cool);
-    assert.equal(verdict.level, Confidence.HIGH);
-    assert.match(verdict.detail, /thermal/);
-});
-
-test('PROCHOT outranks thermal', () => {
-    assert.equal(assessGpu(gpu({throttled: 1, prochot: 1, thermalReason: 'thermal'}), null, cool).level,
-        Confidence.CONFIRMED);
+test('whatever slowed the GPU down is proof, and is named → CONFIRMED', () => {
+    // Which flags count and what they are called is hardware knowledge, and lives in
+    // src/hardware/gpu-reasons.js.
+    for (const slowedBy of ['heat', 'memory heat', 'an external signal (PROCHOT)']) {
+        const verdict = assessGpu(gpu({throttled: 1, slowedBy}), null, cool);
+        assert.equal(verdict.level, Confidence.CONFIRMED, slowedBy);
+        assert.equal(verdict.detail, `1500 / 2000 MHz — slowed down by ${slowedBy}`);
+    }
 });
 
 test('a reason flag is ignored while the driver reports no limit at all', () => {
-    assert.equal(assessGpu(gpu({throttled: 0, prochot: 1}), null, cool).summary, 'Nominal');
-    assert.equal(assessGpu(gpu({throttled: 0, thermalReason: 'thermal'}), null, cool).summary, 'Nominal');
+    assert.equal(assessGpu(gpu({throttled: 0, slowedBy: 'heat'}), null, cool).summary, 'Nominal');
 });
 
 test('an unreadable status is not a denial, so the reasons still stand', () => {
     // A driver or layout that does not publish status reads null; refusing to
     // act on a reason there would lose real detection on i915's legacy layout.
-    assert.equal(assessGpu(gpu({throttled: null, prochot: 1}), null, cool).level,
+    assert.equal(assessGpu(gpu({throttled: null, slowedBy: 'heat'}), null, cool).level,
         Confidence.CONFIRMED);
-    assert.equal(assessGpu(gpu({throttled: null, thermalReason: 'thermal'}), null, cool).level,
-        Confidence.HIGH);
 });
 
 // This is the finding that a power limit must not masquerade as a thermal one.
-test('a limit with no thermal reason is not a throttle finding', () => {
-    // status=1 with no thermal or PROCHOT flag is, in practice, PL1 — the
+test('a limit for no reason that counts is not a throttle finding', () => {
+    // status=1 with none of the other flags is, in practice, PL1 — the
     // sustained power limit, asserted whenever the GPU does real work. Calling
     // that MEDIUM turned the panel amber during ordinary video playback.
     const verdict = assessGpu(gpu({throttled: 1, currentMhz: 1800}), null, cool);
@@ -95,9 +84,9 @@ test('a confirmed throttle is reported even with no usable boost ceiling', () =>
     // Only the frequency comparison needs the ceiling; the reason flags are
     // direct statements about the hardware.
     for (const rp0Mhz of [null, 0]) {
-        const verdict = assessGpu(gpu({rp0Mhz, throttled: 1, prochot: 1}), null, cool);
+        const verdict = assessGpu(gpu({rp0Mhz, throttled: 1, slowedBy: 'heat'}), null, cool);
         assert.equal(verdict.level, Confidence.CONFIRMED, `for rp0 ${rp0Mhz}`);
-        assert.match(verdict.detail, /\? MHz — PROCHOT/);
+        assert.match(verdict.detail, /\? MHz — slowed down by heat/);
     }
 });
 
@@ -128,34 +117,14 @@ test('a warm CPU does not turn a software ceiling into a thermal verdict', () =>
     assert.equal(assessGpu(gpu({maxMhz: 1000}), null, cool).level, Confidence.LOW);
 });
 
-test('whatever the adapter named the thermal limit is what the line says', () => {
-    // The rule does not know which flags are thermal or what they are called —
-    // that is hardware knowledge, and lives in src/hardware/gpu-reasons.js. Its
-    // only job here is to believe the adapter and put the name on the line.
-    for (const label of ['thermal', 'SoC thermal', 'voltage regulator thermal alert']) {
-        const verdict = assessGpu(gpu({throttled: 1, thermalReason: label}), null, cool);
-        assert.equal(verdict.level, Confidence.HIGH, label);
-        assert.equal(verdict.detail, `1500 / 2000 MHz — ${label}`);
-    }
-});
-
-test('a PROCHOT flag outranks any thermal limit beside it', () => {
-    // One is proof and the other is strong evidence; reporting the weaker of
-    // the two would be the only way this rule could understate itself.
-    const verdict = assessGpu(
-        gpu({throttled: 1, prochot: 1, thermalReason: 'SoC thermal'}), null, cool);
-    assert.equal(verdict.level, Confidence.CONFIRMED);
-    assert.match(verdict.detail, /— PROCHOT$/);
-});
-
 test('a GPU verdict is never MEDIUM', () => {
     // Unlike the CPU, a GPU publishes no distance to a trip point, so there is
     // nothing for it to be "approaching". Every shape this rule can produce
-    // lands on CONFIRMED, HIGH, LOW, IDLE or UNKNOWN.
+    // lands on CONFIRMED, LOW, IDLE or UNKNOWN.
     const shapes = [
         {}, {maxMhz: 1}, {currentMhz: 1}, {maxMhz: null}, {currentMhz: null},
-        {rp0Mhz: null}, {idle: true}, {throttled: 1, thermalReason: 'thermal'}, {throttled: 1, prochot: 1},
-        {throttled: null, thermalReason: null, prochot: null},
+        {rp0Mhz: null}, {idle: true}, {throttled: 1, slowedBy: 'heat'},
+        {throttled: null},
     ];
     for (const shape of shapes)
         for (const context of [cool, hot])
@@ -244,7 +213,7 @@ test('no verdict ever exceeds HIGH on frequency shape alone', () => {
         {maxMhz: null}, {currentMhz: null},
     ];
     for (const shape of shapes) {
-        const verdict = assessGpu(gpu({...shape, throttled: 0, thermalReason: null, prochot: 0}), null, hot);
+        const verdict = assessGpu(gpu({...shape, throttled: 0}), null, hot);
         assert.notEqual(verdict.level, Confidence.CONFIRMED, JSON.stringify(shape));
     }
 });

@@ -24,7 +24,7 @@
 // name in the per-GT one.
 
 import {assessGpu} from '../domain/gpu.js';
-import {firstThermalReason} from './gpu-reasons.js';
+import {firstThrottleReason} from './gpu-reasons.js';
 
 const DRM_ROOT = '/sys/class/drm';
 const DRIVER = 'i915';
@@ -96,9 +96,8 @@ async function read(sysfs, gt) {
     const status = idle ? null : await throttleReason('status');
     const reason = async name => idle || status === 0 ? null : throttleReason(name);
 
-    const [requestedMhz, maxMhz, rp0Mhz, thermalReason, prochot] = await Promise.all([
-        frequency('cur'), frequency('max'), frequency('RP0'),
-        firstThermalReason(reason), reason('prochot'),
+    const [requestedMhz, maxMhz, rp0Mhz, slowedBy] = await Promise.all([
+        frequency('cur'), frequency('max'), frequency('RP0'), firstThrottleReason(reason),
     ]);
 
     return {
@@ -108,8 +107,7 @@ async function read(sysfs, gt) {
         idle,
         // The legacy layout and GPUs before Gen11 publish none of these.
         throttled: status,
-        thermalReason,
-        prochot,
+        slowedBy,
     };
 }
 

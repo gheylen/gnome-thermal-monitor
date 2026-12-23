@@ -251,10 +251,10 @@ test('the notification names the component that is throttling', () => {
     const {title, body} = throttleNotification({components: [
         {title: 'CPU', level: Confidence.LOW, summary: '70°C', detail: 'Nominal'},
         {title: 'GPU — Render', level: Confidence.CONFIRMED, summary: 'Throttled',
-            detail: '1900 / 2050 MHz — PROCHOT'},
+            detail: '1900 / 2050 MHz — slowed down by heat'},
     ]});
     assert.equal(title, 'Throttling detected');
-    assert.equal(body, 'GPU — Render: 1900 / 2050 MHz — PROCHOT');
+    assert.equal(body, 'GPU — Render: 1900 / 2050 MHz — slowed down by heat');
 });
 
 test('a component with no detail falls back to its summary', () => {

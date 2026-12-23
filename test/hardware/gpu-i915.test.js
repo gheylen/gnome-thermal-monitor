@@ -124,7 +124,7 @@ test('the per-GT layout reads the rps_ names, with RP0 capitalised', async () =>
         // `throttle_reason_status` is 0, which is the same register read saying
         // every reason bit is 0 — so the reasons are not read at all, and report
         // null rather than a zero this adapter never saw.
-        throttled: 0, thermalReason: null, prochot: null,
+        throttled: 0, slowedBy: null,
     });
 });
 
@@ -132,7 +132,7 @@ test('the legacy layout reads the gt_ names, also with RP0 capitalised', async (
     const [component] = await driver.discover(machine(legacy({act: 800, max: 1200, rp0: 1350})));
     assert.deepEqual(await component.read(), {
         currentMhz: 800, maxMhz: 1200, rp0Mhz: 1350, idle: false,
-        throttled: null, thermalReason: null, prochot: null,
+        throttled: null, slowedBy: null,
     });
 });
 
@@ -150,19 +150,19 @@ test('a thermal reason on a GT reaches HIGH', async () => {
     const files = perGt('gt0', {reasons: {throttle_reason_status: 1, throttle_reason_thermal: 1}});
     const [component] = await driver.discover(machine(files));
     assert.equal(component.assess(await component.read(), null, {packageTempC: 50, thresholds: new Thresholds(85, 95)}).level,
-        Confidence.HIGH);
+        Confidence.CONFIRMED);
 });
 
 test('every thermal reason i915 publishes is named, and no power limit is', async () => {
     const reasonFor = async reasons => {
         const [component] = await driver.discover(machine(perGt('gt0', {reasons})));
-        return (await component.read()).thermalReason;
+        return (await component.read()).slowedBy;
     };
 
     assert.equal(await reasonFor({throttle_reason_status: 1, throttle_reason_ratl: 1}),
-        'thermal (running average limit)');
+        'heat (running average limit)');
     assert.equal(await reasonFor({throttle_reason_status: 1, throttle_reason_vr_thermalert: 1}),
-        'voltage regulator thermal alert');
+        'voltage regulator heat');
     assert.equal(await reasonFor({throttle_reason_status: 1, throttle_reason_pl1: 1}), null,
         'a sustained power limit is asserted under nearly every load; it is not heat');
     assert.equal(await reasonFor({throttle_reason_status: 1, throttle_reason_vr_tdc: 1}), null,
@@ -178,7 +178,8 @@ test('the reason the hardware gave is the reason the user is shown', async () =>
     const verdict = component.assess(await component.read(), null,
         {packageTempC: 50, thresholds: new Thresholds(85, 95)});
     assert.deepEqual([verdict.level, verdict.summary, verdict.detail], [
-        Confidence.HIGH, 'Thermal limit', '900 / 1300 MHz — thermal (running average limit)']);
+        Confidence.CONFIRMED, 'Throttled',
+        '900 / 1300 MHz — slowed down by heat (running average limit)']);
 });
 
 test('a GT with no reason files reads them as absent, not as zero', async () => {
@@ -188,7 +189,7 @@ test('a GT with no reason files reads them as absent, not as zero', async () => 
         rps_max_freq_mhz: 1300, rps_RP0_freq_mhz: 1300,
     });
     const reading = await (await driver.discover(machine(files)))[0].read();
-    assert.deepEqual([reading.throttled, reading.thermalReason, reading.prochot], [null, null, null]);
+    assert.deepEqual([reading.throttled, reading.slowedBy], [null, null]);
 });
 
 test('a parked GT is idle, and its throttle reasons are not read', async () => {
@@ -212,8 +213,7 @@ test('a parked GT is idle, and its throttle reasons are not read', async () => {
     const reading = await component.read();
 
     assert.equal(reading.idle, true);
-    assert.deepEqual([reading.throttled, reading.thermalReason, reading.prochot],
-        [null, null, null], 'not read while parked');
+    assert.deepEqual([reading.throttled, reading.slowedBy], [null, null], 'not read while parked');
     assert.deepEqual(read.filter(path => path.includes('throttle_reason_')), [],
         'and no reason attribute was touched, whatever the reading says');
 });

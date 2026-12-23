@@ -90,7 +90,7 @@ test('a reading carries the frequency shape and the throttle registers', async (
     })));
     assert.deepEqual(await component.read(), {
         currentMhz: 1200, maxMhz: 1600, rp0Mhz: 2100, idle: false,
-        throttled: 1, thermalReason: 'thermal', prochot: 0,
+        throttled: 1, slowedBy: 'heat',
     });
 });
 
@@ -118,16 +118,16 @@ test('a platform without reason_thermal still reports the limit it does publish'
             reason_mem_thermal: 0, reason_vr_thermal: 0, reason_iccmax: 0,
         },
     })));
-    assert.equal((await component.read()).thermalReason, 'SoC thermal');
+    assert.equal((await component.read()).slowedBy, 'SoC heat');
 });
 
 test('the running-average thermal limit is a thermal reason, and PL1 is not', async () => {
     const reasonFor = async reasons =>
-        (await (await driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {reasons}))))[0].read()).thermalReason;
+        (await (await driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {reasons}))))[0].read()).slowedBy;
 
-    assert.equal(await reasonFor({status: 1, reason_ratl: 1}), 'thermal (running average limit)');
+    assert.equal(await reasonFor({status: 1, reason_ratl: 1}), 'heat (running average limit)');
     assert.equal(await reasonFor({status: 1, reason_vr_thermalert: 1}),
-        'voltage regulator thermal alert');
+        'voltage regulator heat');
     assert.equal(await reasonFor({status: 1, reason_pl1: 1, reason_pl2: 1, reason_vr_tdc: 1}), null,
         'power and current limits are not heat');
 });
@@ -160,7 +160,7 @@ test('absent throttle registers read as null rather than as zero', async () => {
     for (const node of ['status', 'reason_thermal', 'reason_prochot'])
         delete files[`${DEVICE}/tile0/gt0/freq0/throttle/${node}`];
     const reading = await (await driver.discover(machine(files)))[0].read();
-    assert.deepEqual([reading.throttled, reading.thermalReason, reading.prochot], [null, null, null]);
+    assert.deepEqual([reading.throttled, reading.slowedBy], [null, null]);
 });
 
 // A parked GT's throttle registers cannot mean anything, so the adapter does not
@@ -172,7 +172,7 @@ test('a parked GT does not have its throttle registers read', async () => {
     const files = gt(`${DEVICE}/tile0/gt0`, {act: 0, status: 1, thermal: 1, prochot: 1});
     const reading = await (await driver.discover(machine(files)))[0].read();
     assert.equal(reading.idle, true);
-    assert.deepEqual([reading.throttled, reading.thermalReason, reading.prochot], [null, null, null]);
+    assert.deepEqual([reading.throttled, reading.slowedBy], [null, null]);
 });
 
 test('a parked GT has no clock, even where it still had one a moment earlier', async () => {
@@ -210,7 +210,7 @@ test('a runtime-suspended device is read without touching one guarded attribute'
     assert.deepEqual(
         {idle: reading.idle, currentMhz: reading.currentMhz, rp0Mhz: reading.rp0Mhz},
         {idle: true, currentMhz: 0, rp0Mhz: null});
-    assert.deepEqual([reading.throttled, reading.thermalReason, reading.prochot], [null, null, null]);
+    assert.deepEqual([reading.throttled, reading.slowedBy], [null, null]);
 
     // Discovery included: a discrete card is asleep most of the time. Of what xe
     // publishes only `rpn_freq` never resumed it, in any kernel.
@@ -280,8 +280,7 @@ test('a GT reporting no limit does not have its reason registers read', async ()
     read.length = 0;
     const reading = await component.read();
 
-    assert.deepEqual([reading.throttled, reading.thermalReason, reading.prochot],
-        [0, null, null], 'null, because they were never read');
+    assert.deepEqual([reading.throttled, reading.slowedBy], [0, null], 'null, because they were never read');
     assert.ok(read.some(path => path.endsWith('/throttle/status')), 'status is read');
     assert.deepEqual(read.filter(path => path.includes('/throttle/reason_')), [],
         'and nothing else in that register is');

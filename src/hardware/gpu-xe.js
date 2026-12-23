@@ -7,7 +7,7 @@
 // encodes and decodes video.
 
 import {assessGpu} from '../domain/gpu.js';
-import {firstThermalReason} from './gpu-reasons.js';
+import {firstThrottleReason} from './gpu-reasons.js';
 import {isSuspended} from './runtime-pm.js';
 
 const PCI_ROOT = '/sys/bus/pci/devices';
@@ -83,8 +83,7 @@ async function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
             rp0Mhz: null,
             idle: true,
             throttled: null,
-            thermalReason: null,
-            prochot: null,
+            slowedBy: null,
         };
 
     // `xe_gt_idle.c` renders "gt-c0" or "gt-c6", and C6 means parked.
@@ -101,9 +100,8 @@ async function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
     const status = await throttleAttribute('status');
     const reason = async name => status === 0 ? null : throttleAttribute(`reason_${name}`);
 
-    const [requestedMhz, maxMhz, rp0Mhz, thermalReason, prochot] = await Promise.all([
-        frequency('cur'), frequency('max'), frequency('rp0'),
-        firstThermalReason(reason), reason('prochot'),
+    const [requestedMhz, maxMhz, rp0Mhz, slowedBy] = await Promise.all([
+        frequency('cur'), frequency('max'), frequency('rp0'), firstThrottleReason(reason),
     ]);
 
     return {
@@ -114,8 +112,7 @@ async function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
         rp0Mhz,
         idle,
         throttled: status,
-        thermalReason,
-        prochot,
+        slowedBy,
     };
 }
 

@@ -346,29 +346,23 @@ test('an xe PROCHOT flag reaches CONFIRMED through the whole stack', async () =>
     const snapshot = await poll((await boot(machine.sysfs)).monitor, THRESHOLDS);
     assert.equal(snapshot.level, Confidence.CONFIRMED);
     assert.deepEqual(popup(snapshot)[1],
-        ['GPU — Render', 'Throttled', '1900 / 2050 MHz — PROCHOT']);
+        ['GPU — Render', 'Throttled',
+        '1900 / 2050 MHz — slowed down by an external signal (PROCHOT)']);
 });
 
-// A GPU that is throttling for a thermal reason other than the plain `thermal`
-// flag. `reason_ratl` is the running-average thermal limit; on Crescent Island it
-// is one of the few thermal reasons published at all, because that platform's
-// attribute group has no `reason_thermal`. The rule never learns either name —
-// the adapter hands it a label, or null.
-test('a thermal reason other than PROCHOT is named in the popup, at HIGH', async () => {
+test('a GPU slowed down by heat is Throttled, and the popup says by what', async () => {
     const machine = laptop();
-    machine.set(`${GPU}/tile0/gt0/freq0/throttle/reason_ratl`, 1);
+    machine.set(`${GPU}/tile0/gt0/freq0/throttle/reason_vr_thermalert`, 1);
     machine.set(`${GPU}/tile0/gt0/freq0/throttle/status`, 1);
 
     const snapshot = await poll((await boot(machine.sysfs)).monitor, THRESHOLDS);
-    assert.deepEqual(popup(snapshot)[1], [
-        'GPU — Render', 'Hot, Thermal limit',
-        '1900 / 2050 MHz — thermal (running average limit)']);
+    assert.deepEqual(popup(snapshot)[1], ['GPU — Render', 'Throttled',
+        '1900 / 2050 MHz — slowed down by voltage regulator heat']);
 });
 
-// The counterpart, and the reason the reason table is a list of thermal limits
-// rather than "anything that is not PROCHOT": PL1 is asserted under nearly every
-// sustained load on a laptop, and saying "throttled — heat" for it would make the
-// indicator permanently red on a perfectly cool machine.
+// The counterpart, and why the reasons that count are a list: PL1 is asserted under
+// nearly every sustained load on a laptop, and counting it would make the indicator
+// permanently red on a perfectly cool machine.
 test('a sustained power limit is not reported as a thermal throttle', async () => {
     const machine = laptop();
     machine.set(`${GPU}/tile0/gt0/freq0/throttle/reason_pl1`, 1);

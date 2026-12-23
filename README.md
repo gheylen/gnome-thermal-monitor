@@ -21,7 +21,7 @@ hardware *did* throttle, and how many degrees are left before it will.
 | Panel | State | Meaning |
 |---|---|---|
 | ![Filled red pill](assets/panel-throttled.png) | **Throttled** | The hardware reported that it throttled itself. The number in brackets is how many CPU cores. Stays up for a while afterwards, so a short burst is not missed. |
-| ![Orange outline](assets/panel-hot.png) | **Hot** | A sensor is at its throttle point, a GPU reports a thermal limit, or a custom temperature was reached. |
+| ![Orange outline](assets/panel-hot.png) | **Hot** | A sensor is at its throttle point, an AMD GPU reports a thermal limit, or a custom temperature was reached. |
 | ![Amber outline](assets/panel-warm.png) | **Warm** | Within 10 °C of the throttle point, above the maximum recommended for the CPU, or at a custom temperature. |
 | ![Plain text](assets/panel-nominal.png) | **Nominal** | Nothing thermal to report. |
 | | **Idle** | The component is powered down. |
@@ -36,7 +36,7 @@ for the details of each component.
 | Component | Driver | Can report *Throttled* | |
 |---|---|---|---|
 | Intel CPU | `coretemp`, `thermal_throttle` | Yes, per core and package | |
-| Intel GPU | `xe` | Yes, when the driver says that the GPU was forced to slow down (PROCHOT) | Tried, but not yet seen throttling |
+| Intel GPU | `xe` | Yes, when the driver says that heat, or a signal from outside the chip, slowed it down | Tried, but not yet seen throttling |
 | Intel GPU | `i915` | The same, on Gen 11 and later | Experimental |
 | Intel NPU | `intel_vpu`, Linux 6.15 or later | No, the hardware does not publish it | |
 | AMD CPU | `k10temp` | No, up to *Hot* | Experimental |

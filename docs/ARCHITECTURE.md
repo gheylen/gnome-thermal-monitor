@@ -136,9 +136,9 @@ to the person who did.
 
 **Confidence is the ubiquitous language.** The project exists because a
 temperature is not a throttle. Only the hardware itself earns `CONFIRMED`:
-the CPU's per-core thermal (TCC) event counter, or a GPU driver's PROCHOT
-reason flag. The two are deliberately worded differently — see `src/domain/cpu.js`
-for why the kernel's `THERM_STATUS_PROCHOT` is not the PROCHOT# pin.
+the CPU's per-core thermal (TCC) event counter, or an Intel GPU driver's
+throttle reason flags. See `src/domain/cpu.js` for why the kernel's
+`THERM_STATUS_PROCHOT` is not the PROCHOT# pin.
 Everything else caps at `HIGH`. The NPU, which publishes no throttle signal at
 all, is pinned to `LOW` whenever it is running — see `src/domain/npu.js`.
 

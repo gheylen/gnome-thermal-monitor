@@ -68,10 +68,11 @@ judgements wins, and the popup says when it was your setting that spoke.
 ## Intel GPU
 
 The `xe` and `i915` drivers publish the reasons for which the GPU is being held
-back. PROCHOT is *Throttled*: the GPU was forced to slow down, usually by heat,
-although a voltage regulator can raise it too. Any other thermal reason, such as a voltage
-regulator alert, is *Hot*. Power and current limits are neither: a laptop GPU sits
-at its power limit under almost any real load.
+back. Any reason that is heat, of the GPU itself, its memory or its voltage regulator,
+is *Throttled*, and the popup names it. So is PROCHOT, a signal from outside the chip
+that forces it to slow down. Intel's manual says the same of the matching bits in
+`MSR_GRAPHICS_PERF_LIMIT_REASONS`. Power and current limits do not count: a laptop GPU
+sits at its power limit under almost any real load.
 
 The clock shown is the one the GPU is running at, not the one requested of it. A
 maximum lowered by software, for example by a battery-saving tool, is shown as

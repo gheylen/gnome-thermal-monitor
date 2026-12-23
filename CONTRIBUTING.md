@@ -154,12 +154,10 @@ Principles to preserve:
 - **Ask before you wake.** Reading some attributes resumes a sleeping device. Read
   what tells you that it is asleep first, and wait for the answer.
 - **Be honest about confidence.** `CONFIRMED` means the hardware itself said so
-  — the CPU's thermal (TCC) event counter, or a GPU's PROCHOT reason flag.
+  — the CPU's thermal (TCC) event counter, or an Intel GPU's throttle reason flags.
   Temperature caps at `HIGH`, frequency at `LOW`, and the NPU, which publishes
   neither a signal nor a temperature, never rises above `LOW`. Overstating
-  certainty is the one bug this project cannot have, and that includes the
-  words: the two signals above are named differently because they measure
-  different things.
+  certainty is the one bug this project cannot have, and that includes the words.
 - **Give every component a globally unique id**, shaped
   `<category>:<driver>[:<index>]`. Discovery refuses duplicates.
 
