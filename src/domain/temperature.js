@@ -1,14 +1,8 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Headroom below a trip point — the one thermal judgement that is not about any
-// particular kind of silicon.
-//
-// A sensor, the temperature it publishes, and the temperature its own hardware
-// says it throttles at: that triple is the whole input, and the answer is how
-// much room is left and how worried to be about it. `coretemp` supplies it per
-// core and per package, `k10temp` supplies it once, and `amdgpu` supplies it per
-// edge/junction/memory channel. None of that is knowledge this module needs.
+// Headroom below a trip point, for any sensor that publishes one: coretemp per
+// core and package, k10temp once, amdgpu per edge, junction and memory channel.
 
 import {Confidence, isWorse, worstOf} from './confidence.js';
 
@@ -24,31 +18,18 @@ import {Confidence, isWorse, worstOf} from './confidence.js';
  */
 
 /**
- * How close to a trip point counts as approaching it.
- *
- * Not a taste judgement: `therm_throt.c` uses the same number for the same
- * question.  On the assert interrupt it reads the digital readout and bails out
- * with `if (temp > 10) return;` — "Ignore short temperature spike as the system
- * is not close to PROCHOT. 10C offset is large enough to ignore."  Ten degrees
- * below the trip point is the kernel's own definition of close, so it is this
- * module's.
+ * How close to a trip point counts as near. The number is the kernel's own: on
+ * the assert interrupt `therm_throt.c` returns early `if (temp > 10)`, as "not
+ * close to PROCHOT".
  */
 export const NEAR_THROTTLE_C = 10;
 
 /**
- * The sensor with the least headroom, out of every channel offered.
+ * The sensor with the least headroom, each measured against its own trip point.
  *
- * A single hot channel is invisible to any other: `coretemp.c` reads the
- * package's own DTS rather than the maximum of the cores, and `amdgpu` reports
- * an edge temperature that a junction sensor can sit well above. Measuring one
- * channel would call such a machine nominal right up until it tripped, which is
- * the moment this tier exists to precede.
- *
- * Each channel is measured against *its own* trip point and never another's.
- * On `coretemp`, `_input` is computed as `tjmax - digital_readout` from the same
- * sensor, so the difference is that sensor's own count of degrees remaining; a
- * distance taken between two channels would be a number about no hardware at
- * all.
+ * One channel cannot stand for the others: `coretemp.c` reads the package's own
+ * sensor rather than the hottest core, and an amdgpu junction can sit well above
+ * the edge.
  *
  * @param {Sensor[]} sensors
  * @returns {{label: string|null, tempC: number, throttlePointC: number,
@@ -66,15 +47,9 @@ export function tightestSensor(sensors) {
 }
 
 /**
- * Whether this sensor is at or past the temperature its platform tries to hold.
- *
- * Only when the target is strictly below the trip point. The offset in bits
- * 8:15 of `MSR_IA32_TEMPERATURE_TARGET` is zero on some parts, and coretemp then
- * publishes a `tempN_max` equal to `tempN_crit` — a "target" the hardware only
- * meets by throttling, which says nothing the trip point does not.
- *
- * Not exported: the two callers below are the only questions worth asking of
- * it, and both live here.
+ * At or past the temperature the platform tries to hold. On some parts the offset
+ * in `MSR_IA32_TEMPERATURE_TARGET` is zero, so the target equals the trip point
+ * and says nothing more.
  *
  * @param {{tempC: number, throttlePointC: number, targetC?: number|null}} sensor
  * @returns {boolean}
@@ -85,13 +60,8 @@ function pastTarget({tempC, throttlePointC, targetC}) {
 }
 
 /**
- * What the hardware alone makes of this sensor.
- *
- * The target can add a warning and never remove one. `ttarget` is the trip point
- * minus an offset the part chooses, and that offset is small on some of them —
- * three degrees, where the kernel's own band is ten. Taking the worse of the two
- * is the rule the whole verdict is built on, and it means a hardware-published
- * threshold can only ever tell us more.
+ * What the hardware alone makes of this sensor. The target can only add a
+ * warning: on some parts it lies a mere 3 °C below the trip point.
  *
  * @param {{tempC: number, throttlePointC: number, targetC?: number|null}|null} tightest
  * @returns {import('./confidence.js').Level}
@@ -106,17 +76,8 @@ export function temperatureLevel(tightest) {
 }
 
 /**
- * One sensor's distance from its own trip point, in words.
- *
- * Two shapes, because a sensor is read one of two ways. An unlabelled channel is
- * the number already on the panel, so its line says only the distance. A labelled
- * one is a sensor the user cannot see, and its line has to stand on its own
- * beside a panel showing something lower — so it names the channel and its
- * reading, and says "its" throttle point, which is the one that governs it.
- *
- * A machine past its thermal target gets one more clause, and it is worded to
- * be unmistakable for a second trip point: "aims to hold" is what the platform
- * does about that number, and throttling is what it does about the other one.
+ * One sensor's distance from its trip point, in words. A labelled sensor is one
+ * the panel does not show, so its line names it and its reading.
  *
  * @param {{label: string|null, tempC: number, throttlePointC: number,
  *          targetC?: number|null}} sensor
@@ -141,25 +102,9 @@ export function describeHeadroom(sensor) {
 }
 
 /**
- * The verdict a set of sensors earns on temperature alone.
- *
- * Two questions, kept apart and then combined by taking the worse of them. The
- * hardware knows where it throttles — `tempN_crit` is TjMax on `coretemp`, the
- * HTC trip on `k10temp`, the critical max on `amdgpu` — and headroom below that
- * is a fact. The two custom temperatures are a preference: "tell me above 88°C" is a
- * reasonable thing to want and a meaningless thing to call evidence, because
- * 88 °C is twelve degrees of headroom on one part and two degrees past the trip
- * point on another.
- *
- * So the wording says which of the two spoke. Attributing a level the hardware
- * did not ask for to the person who did is the whole reason both are evaluated
- * rather than one.
- *
- * Every temperature-only rule goes through here, so a `coretemp` core and an
- * `amdgpu` junction channel are judged and worded alike. The caller decides only
- * what the preference is measured against — the CPU has a number on the panel
- * and compares that, a GPU has none and compares its own tightest channel — and
- * what else belongs in the line.
+ * The verdict on temperature alone: the worse of what the hardware says (headroom
+ * below its trip point) and what the user asked for (the custom temperatures).
+ * The wording says which of the two raised it.
  *
  * @param {ReturnType<typeof tightestSensor>} tightest
  * @param {number|null} preferenceTempC  What the user's thresholds judge.
@@ -177,9 +122,7 @@ export function assessHeadroom(tightest, preferenceTempC, thresholds) {
     return {
         level: worstOf([hardware, user]),
         clauses: [
-            // Say the headroom whenever it is known, at every level: "18°C below
-            // the throttle point" is the most useful thing this tier can report,
-            // and it is true whether or not anything is wrong.
+            // Useful at every level, whether or not anything is wrong.
             tightest === null ? null : describeHeadroom(tightest),
             !isWorse(user, hardware) ? null
                 : `reached your ${user === Confidence.HIGH

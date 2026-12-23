@@ -1,15 +1,9 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Confidence — the ubiquitous language of this extension.
-//
-// A verdict is not "the component is throttling"; it is "here is how certain we
-// are that it is, and why".  That honesty is the whole point of the project: a
-// thermal event counter is proof, a capped frequency is a hint, and the panel
-// must not present the second as the first.
-//
-// This module owns the vocabulary and its ordering.  It knows nothing about
-// panels, colours, or glyphs — see src/presentation.js for that.
+// Confidence — how certain a verdict is. A thermal event counter is proof and a
+// capped frequency is a hint, and the panel must not present the second as the
+// first. How a level looks is src/presentation.js's business.
 
 /** @typedef {typeof Confidence[keyof typeof Confidence]} Level */
 
@@ -20,22 +14,18 @@ export const Confidence = Object.freeze({
      */
     CONFIRMED: 'confirmed',
     /**
-     * The strongest thing short of a counter. A GPU reporting a thermal limit
-     * asserted; a sensor at or past its own trip point; or a custom
-     * temperature the user set, which is a preference rather than evidence and
-     * is worded as one.
+     * A thermal limit a GPU reports, a sensor at its own trip point, or the
+     * custom "hot" temperature.
      */
     HIGH: 'high',
     /**
-     * A measured distance rather than a fact: a sensor within 10 °C of its own
-     * trip point, or a custom temperature the user set.
+     * A sensor within 10 °C of its own trip point, or the custom "warm"
+     * temperature.
      */
     MEDIUM: 'medium',
     /**
-     * Running below maximum, or held under a ceiling somebody set. Something to
-     * report, no thermal cause established — and a software frequency cap lives
-     * here rather than higher precisely because it is the user's own power
-     * policy read back to them.
+     * No thermal cause established. A software frequency cap belongs here: it is
+     * the user's own power policy.
      */
     LOW: 'low',
     /** The component is inactive, so there is nothing to throttle. */
@@ -59,15 +49,11 @@ export const SEVERITY_ORDER = Object.freeze([
     Confidence.IDLE,
 ]);
 
-/**
- * Levels at which there is nothing worth interrupting the user about.  Drives
- * the "hide when nominal" setting.
- */
+/** Levels that "Hide When Nominal" hides. */
 const NOMINAL = new Set([Confidence.LOW, Confidence.IDLE, Confidence.UNKNOWN]);
 
 /**
- * The single level the panel should show for a set of components: the worst
- * one present.  An empty set means we know nothing at all.
+ * The worst level present; UNKNOWN for an empty set.
  *
  * @param {Iterable<Level>} levels
  * @returns {Level}
@@ -78,9 +64,7 @@ export function worstOf(levels) {
 }
 
 /**
- * Strictly worse, in the order above.  Equal levels are not worse than each
- * other, which is the distinction that matters wherever two judgements are
- * compared to decide which of them to name.
+ * Strictly worse: equal levels are not worse than each other.
  *
  * @param {Level} level
  * @param {Level} than

@@ -1,26 +1,11 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Intel NPU rules.
-//
-// The NPU exposes no throttle counter and no reason register — only a current
-// frequency, a maximum, and a busy-time accumulator.  Running below maximum is
-// therefore *never* evidence of throttling: it is equally consistent with a
-// light workload.  Every active verdict is deliberately pinned to LOW, and the
-// detail line carries whatever nuance the counters do support.
-//
-// The one thing outside the NPU it will mention is the CPU package being close
-// to its own trip point, because on these parts they share a die and that is
-// the likeliest reason an NPU is running slowly.  It is worded as an
-// observation about the CPU, and it is only made when the CPU publishes a trip
-// point to measure against.
-//
-// Raising this cap would require a signal the hardware does not currently
-// publish.
+// Intel NPU rules. The NPU publishes a frequency, a maximum and a busy-time
+// counter, but no throttle signal. Running below maximum is as consistent with a
+// light load, so no active verdict rises above LOW.
 
 import {Confidence} from './confidence.js';
-// The same band every thermal judgement here uses, and for the same reason:
-// it is the kernel's own definition of close to a trip point.
 import {NEAR_THROTTLE_C} from './temperature.js';
 
 /**
@@ -34,21 +19,11 @@ import {NEAR_THROTTLE_C} from './temperature.js';
  * @property {number|null} busyUs  Monotonic busy-time accumulator.
  */
 
-/**
- * At or above this share of the ceiling, the NPU is effectively at full tilt.
- *
- * The ceiling is the one in force, which is the whole point of the adapter
- * reading `freq/set_max_freq`: measured against `hw_max_freq` instead, a machine
- * whose firmware had lowered the ceiling would sit below this ratio for ever and
- * never be called nominal, however hard it was working.
- */
+/** At or above this share of the ceiling in force, the NPU is at full tilt. */
 const NOMINAL_RATIO = 0.85;
 
 /**
- * The frequency pair, and — only where it differs — the hardware ceiling the
- * configured one was lowered from. Saying so is the difference between "this
- * NPU is running at its limit" and "this NPU is running at the limit somebody
- * set", which are not the same statement about a machine.
+ * The frequency pair and, where software lowered the ceiling, the hardware's own.
  *
  * @param {NpuReading} reading
  * @returns {string}
@@ -71,9 +46,7 @@ function describeActivity(reading, previous, {packageTempC, packageThrottlePoint
     const frequency = frequencyText(reading);
     const previousBusyUs = previous?.busyUs ?? null;
 
-    // With nothing to compare against — the first poll, or a previous poll whose
-    // busy counter was unreadable — there is no interval to describe.  Say the
-    // frequency and stop, rather than reporting idleness we have not observed.
+    // Without an earlier busy time there is no interval to describe.
     if (previousBusyUs === null)
         return frequency;
 
@@ -90,14 +63,9 @@ function describeActivity(reading, previous, {packageTempC, packageThrottlePoint
 }
 
 /**
- * Whether the machine being hot is worth mentioning beside a slow NPU.
- *
- * The NPU publishes no throttle signal of its own, so this is the nearest thing
- * to a reason the rule can offer — and it is offered as an observation about the
- * CPU, not as a claim about the NPU. It is stated only when it can be grounded:
- * "the package is near its trip point" is a measurement, whereas "the package is
- * above a number the user typed" is not a fact about heat at all. Where the CPU
- * publishes no trip point, this says nothing rather than guessing.
+ * A CPU near its trip point is the likeliest reason for a slow NPU, since they
+ * share a die. Worded as a fact about the CPU, and only where it publishes a trip
+ * point.
  *
  * @param {number|null} packageTempC
  * @param {number|null} packageThrottlePointC

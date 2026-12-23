@@ -1,23 +1,17 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Integrated GPU rules, shared by the xe and i915 adapters.
+// Integrated GPU rules, shared by the xe and i915 adapters. Two tiers of
+// evidence:
 //
-// Two tiers of evidence:
+// Throttle reason flags. PROCHOT is proof; another thermal flag is strong. Which
+// flags are thermal is in src/hardware/gpu-reasons.js. The legacy i915 layout has
+// none.
 //
-//   1. Throttle reason flags.  Both drivers expose them per GT — xe under
-//      `freq0/throttle/`, i915 as `throttle_reason_*` on the GT itself — so a
-//      GPU can state *why* it is throttling.  PROCHOT is proof; a thermal flag
-//      is strong.  Which flags are thermal, and what to call them, is hardware
-//      knowledge: see `src/hardware/gpu-reasons.js`.  The i915 legacy sysfs
-//      layout has none of these, and reads them as null.
-//   2. Frequency shape.  Both drivers expose current / max / RP0 (hardware
-//      boost ceiling).  This tier is weak on purpose: `max_freq` is a *request*
-//      that software can lower — TLP, gamemode and `intel_gpu_frequency` all do
-//      — so a max below RP0 says somebody asked for less, which is the opposite
-//      of the hardware deciding to throttle.  It never exceeds LOW, which means
-//      a GPU verdict is CONFIRMED, HIGH, IDLE, UNKNOWN or LOW and never MEDIUM:
-//      these adapters read no trip point.
+// Frequency shape, never above LOW. `max_freq` is a request that software lowers,
+// TLP and gamemode among them, which is not the hardware throttling.
+//
+// Never MEDIUM: these adapters read no trip point.
 
 import {Confidence} from './confidence.js';
 
@@ -44,18 +38,12 @@ const BELOW_MAX_RATIO = 0.75;
 const frequencyText = ({currentMhz, rp0Mhz}) =>
     `${currentMhz ?? '?'} / ${rp0Mhz > 0 ? rp0Mhz : '?'} MHz`;
 
-/** A usable boost ceiling: the yardstick every frequency ratio measures against. */
+/** Whether there is a ceiling to measure a frequency against. */
 const hasCeiling = reading => reading.rp0Mhz > 0;
 
 /**
- * Cases that must be answered before anything else: no reading at all, or an
- * idle engine, which cannot be throttling whatever else the registers say.
- *
- * Note this deliberately does *not* require a boost ceiling.  Only the
- * frequency-shape tier needs one; the xe throttle registers are direct
- * statements about the hardware, and refusing to report a confirmed PROCHOT
- * because `rp0_freq` was unreadable would throw away the best signal the
- * driver has.
+ * No reading, or an idle engine, which cannot be throttling. A missing boost
+ * ceiling is not a reason to stop: the reason flags stand without one.
  *
  * @param {GpuReading|null} reading
  * @returns {import('./monitor.js').Verdict|null}
@@ -69,10 +57,8 @@ function guard(reading) {
 }
 
 /**
- * The frequency-shape tier, used by both drivers.
- *
- * Takes no context: the CPU package temperature says nothing about why a GPU's
- * ceiling was lowered, so it must not be able to turn a software cap into heat.
+ * The frequency-shape tier. Takes no context: a warm CPU must not turn a software
+ * cap into heat.
  *
  * @param {GpuReading} reading
  * @returns {import('./monitor.js').Verdict}
@@ -80,20 +66,12 @@ function guard(reading) {
 function assessFrequency(reading) {
     const {currentMhz, maxMhz, rp0Mhz} = reading;
 
-    // Without a ceiling there is nothing to measure against, and every ratio
-    // below would compare with zero and quietly report "nominal". Whatever
-    // frequency did read is still worth showing.
+    // Every ratio below would compare with zero and read as nominal.
     if (!hasCeiling(reading))
         return {level: Confidence.UNKNOWN, summary: 'No data', detail: frequencyText(reading)};
 
-    // A ceiling below RP0 means software asked for less — TLP on battery,
-    // gamemode, `intel_gpu_frequency`, a one-line experiment.  The kernel
-    // documents `max_freq` as a *request*, and PCODE decides the real clock.
-    //
-    // Compared exactly: both numbers come from the same driver in the same units,
-    // and both drivers initialise `max_freq` to exactly `rp0`, so any inequality
-    // is somebody having asked for less.  LOW, because a ceiling somebody set is
-    // their own power policy and not evidence of heat.
+    // Both drivers initialise `max_freq` to exactly `rp0`, so any difference is
+    // somebody having asked for less.
     if (maxMhz !== null && maxMhz < rp0Mhz)
         return {
             level: Confidence.LOW,
@@ -101,14 +79,7 @@ function assessFrequency(reading) {
             detail: `${maxMhz} / ${rp0Mhz} MHz ceiling — set by software, not the hardware`,
         };
 
-    // A ceiling on its own says nothing about what the GPU is doing.  Calling
-    // that "nominal" would be a claim made from no evidence — and the only
-    // reading that says what the GPU is doing is the current frequency, so an
-    // unreadable one lands here whether or not the ceiling read.
-    //
-    // The cap check above is deliberately allowed to fire first: it is a
-    // statement about the ceiling, which it can make from the ceiling alone,
-    // and it claims nothing about the GPU's activity.
+    // A ceiling says nothing about what the GPU is doing.
     if (currentMhz === null)
         return {level: Confidence.UNKNOWN, summary: 'No data', detail: frequencyText(reading)};
 
@@ -123,15 +94,11 @@ function assessFrequency(reading) {
 }
 
 /**
- * Assess one GT.
- *
- * Every input is in the reading. The previous poll is unused because each
- * signal here is instantaneous rather than a counter, and the shared context is
- * unused because nothing outside this GT bears on whether it is throttling.
+ * Assess one GT, from its reading alone: every signal here is instantaneous.
  *
  * @param {GpuReading|null} reading
- * @param {GpuReading|null|undefined} _previous  Unused: every signal is instantaneous.
- * @param {import('./monitor.js').Context} _context  Unused: see above.
+ * @param {GpuReading|null|undefined} _previous  Unused.
+ * @param {import('./monitor.js').Context} _context  Unused.
  * @returns {import('./monitor.js').Verdict}
  */
 export function assessGpu(reading, _previous, _context) {
@@ -140,17 +107,12 @@ export function assessGpu(reading, _previous, _context) {
 
     const frequency = frequencyText(reading);
 
-    // `throttle_reason_status` (i915) and `throttle/status` (xe) are 1 whenever
-    // *any* limit is asserted, and on a laptop GPU the sustained power limit
-    // (PL1) is asserted under nearly every real workload.  So status alone is
-    // not a finding; it only says the reason flags are worth believing.  A
-    // driver that does not publish it reads null, which is not a denial.
+    // Status is 1 for any limit, and a laptop GPU sits at its power limit (PL1)
+    // under nearly every load, so on its own it is not a finding. A driver that
+    // does not publish it reads null, which is not a denial.
     //
-    // Status and the reason flags are separate register reads, so a throttle
-    // beginning between them can show status 0 beside prochot 1.  Requiring
-    // status keeps that poll quiet and lets the next one report it — the
-    // conservative direction, and the only one available to a rule whose whole
-    // claim is that it does not overstate what the hardware said.
+    // It is read separately from the flags, so a throttle beginning in between
+    // can show status 0 beside prochot 1. The next poll reports that one.
     const limited = reading.throttled !== 0;
 
     if (limited && reading.prochot === 1)

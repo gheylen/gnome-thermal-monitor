@@ -34,9 +34,6 @@ import {gioSysfs} from './src/sysfs/gio.js';
 
 const TITLE = 'Thermal Throttle Monitor';
 
-/** Outlives the indicator, which every screen lock destroys. */
-let lastNotifiedMs = null;
-
 /** Monotonic milliseconds — immune to wall-clock jumps across suspend. */
 const monotonicNowMs = () => GLib.get_monotonic_time() / 1000;
 
@@ -133,6 +130,7 @@ class ThermalIndicator extends PanelMenu.Button {
         this._lingerDeadline = null;
         this._accessibleName = null;
         this._notificationSource = null;
+        this._lastNotifiedMs = null;
 
         this._thermometer = thermometer;
         this._warning = Gio.ThemedIcon.new('dialog-warning-symbolic');
@@ -346,8 +344,8 @@ class ThermalIndicator extends PanelMenu.Button {
     _notifyIfDue(snapshot) {
         const nowMs = Date.now();
         const intervalMs = this._settings.get_int('notify-interval') * 60_000;
-        if (!notificationDue(snapshot, lastNotifiedMs, nowMs, intervalMs)) return;
-        lastNotifiedMs = nowMs;
+        if (!notificationDue(snapshot, this._lastNotifiedMs, nowMs, intervalMs)) return;
+        this._lastNotifiedMs = nowMs;
         this._notify(snapshot);
     }
 

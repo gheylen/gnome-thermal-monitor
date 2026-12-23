@@ -1,10 +1,7 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Presentation — how a Snapshot reads on screen.
-//
-// Sits between the domain (which knows confidence, not colours) and the shell
-// adapter (which knows St widgets, not wording).  Pure, so every string the user
+// Presentation — how a Snapshot reads on screen. Pure, so every string the user
 // can see is covered by plain-Node tests.
 
 import {Confidence, isThrottling} from './domain/confidence.js';
@@ -46,11 +43,8 @@ const ALERT = new Set([Confidence.CONFIRMED, Confidence.HIGH]);
 const temperatureText = temperatureC => temperatureC !== null ? `${temperatureC}°C` : '?°C';
 
 /**
- * Shorten `text` to at most `limit` characters, marking that it was shortened.
- *
- * Counted in code points rather than UTF-16 units, so the cut cannot land
- * between the halves of a surrogate pair and leave a lone surrogate — which
- * renders as a replacement glyph.
+ * Shorten `text` to at most `limit` characters. Counted in code points, so the
+ * cut cannot split a surrogate pair.
  *
  * @param {string} text
  * @param {number} limit
@@ -64,13 +58,8 @@ export function truncate(text, limit) {
 }
 
 /**
- * How wide a popup section heading may get.
- *
- * Some headings are built from kernel text — the xe adapter names a GT after
- * `gtidle/name` when it does not recognise the engine role — and a heading
- * does not wrap, so an unexpectedly long value would push the state
- * label out of the row. Every adapter's title passes through here, so a future backend
- * that puts a sysfs string in a title inherits the same bound.
+ * A heading does not wrap and can hold kernel text, such as xe's `gtidle/name`.
+ * Too long a one would push the state label out of its row.
  */
 const MAX_TITLE_LENGTH = 40;
 
@@ -92,13 +81,7 @@ export const styleClassFor = level => STYLE_CLASSES[level] ?? STYLE_CLASSES[Conf
  */
 export const isAlert = level => ALERT.has(level);
 
-/**
- * A machine this extension has nothing to say about.
- *
- * Distinct from a sensor that failed, and the panel must not conflate them:
- * "?°C" claims there is a temperature somewhere that could not be read, which
- * on a VM or a container is a sentence about hardware that is not there.
- */
+/** No supported hardware. "?°C" would claim a sensor that could not be read. */
 const NOTHING_TO_REPORT = '—';
 
 /** @param {{components?: unknown[]}} snapshot @returns {boolean} */
@@ -161,13 +144,8 @@ export const lingerNote = snapshot =>
     isLingering(snapshot) ? 'Throttled recently, none seen at the last check' : '';
 
 /**
- * The heading for one component's popup section.
- *
- * Internal whitespace is collapsed as well as trimmed. Some headings are built
- * from kernel text, `readText` only strips the ends, and a heading is a single
- * line: an embedded newline would render as a gap or a box rather than
- * wrapping, and the length bound would be counting characters the user cannot
- * see. One space is the only whitespace a heading can usefully contain.
+ * The heading for one component's row. It is a single line, so whitespace inside
+ * kernel text is collapsed.
  *
  * @param {string} title
  * @returns {string}
@@ -203,12 +181,6 @@ export function componentRow({title, level, summary, detail}) {
 
 /**
  * The title and body of the "something is throttling" notification.
- *
- * The component's own heading is bounded exactly as the popup's is — it can be
- * built from a kernel string, and a notification body is not a place to find
- * that out. A snapshot with no throttling component still produces a body: the
- * notification fires on the Monitor's throttle edge, and a rule that reported
- * the edge without naming a component would otherwise send an empty banner.
  *
  * @param {import('./domain/monitor.js').Snapshot} snapshot
  * @returns {{title: string, body: string}}

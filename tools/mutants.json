@@ -1,8 +1,8 @@
 [
   {
     "file": "src/domain/confidence.js",
-    "from": "// Confidence — the ubiquitous language of this extension.",
-    "to": "// Confidence, the ubiquitous language of this extension.",
+    "from": "// Confidence — how certain a verdict is.",
+    "to": "// Confidence, how certain a verdict is.",
     "describes": "Control: a comment reworded, under Node",
     "control": true
   },
@@ -640,8 +640,8 @@
   },
   {
     "file": "src/domain/gpu.js",
-    "from": "        return {level: Confidence.UNKNOWN, summary: 'No data', detail: frequencyText(reading)};\n\n    // A ceiling below RP0",
-    "to": "        return {level: Confidence.UNKNOWN, summary: 'No data', detail: ''};\n\n    // A ceiling below RP0",
+    "from": "        return {level: Confidence.UNKNOWN, summary: 'No data', detail: frequencyText(reading)};\n\n    // Both drivers initialise",
+    "to": "        return {level: Confidence.UNKNOWN, summary: 'No data', detail: ''};\n\n    // Both drivers initialise",
     "describes": "GPU: a readable frequency is hidden when the ceiling is missing"
   },
   {

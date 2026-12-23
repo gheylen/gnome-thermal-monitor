@@ -32,30 +32,15 @@ const PACKAGE_LABEL = /^Package id \d+$/;
 const CORE_LABEL = /^Core \d+$/;
 
 /**
- * The counter directories, grouped by *physical* core.
+ * The counter directories, grouped by physical core. sysfs has one per logical
+ * CPU, but the event belongs to the core, so counting directories would report
+ * one throttling core of an SMT part as two.
  *
- * sysfs exposes `thermal_throttle` per logical CPU, but the thermal event is a
- * property of the core: on an SMT part both siblings' counters advance together.
- * Counting the directories would report "2 of 16 cores throttling" on an
- * 8-core chip where one core throttled — double the truth, against double the
- * total. So the siblings of a core become one group, and the rule asks whether
- * anything in that group moved.
+ * Every sibling is kept: the counters are per logical CPU, and one chosen to
+ * stand for the core could be taken offline.
  *
- * Every sibling is kept, and kept separate. Picking one as the core's
- * representative would leave that core blind to a throttle if it were later
- * offlined; collapsing them to a single number would let the reported value
- * switch source between polls, and these accumulators are per logical CPU, so
- * a switch reads as a jump — which the rule takes as proof of a throttle.
- *
- * Topology is read per CPU and either every eligible CPU has it or none is
- * grouped at all. A partial grouping would mix cores and threads in one list,
- * so "N of M cores" would be counting two different things at once.
- *
- * This runs once, at enable(). The list is deliberately fixed for the session:
- * the rule compares each poll with the one before it, and a list that grew or
- * shrank underneath that comparison would have no trustworthy delta. A CPU
- * offlined at enable() therefore stays out until the extension is reloaded, and
- * the "of M" denominator never moves.
+ * Runs once, at enable(), because the rule compares each poll with the one before
+ * it and needs the list to stay the same.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @returns {string[][]} One group of sibling directories per physical core.
@@ -68,19 +53,11 @@ function findCoreThrottleGroups(sysfs) {
         const dir = `${cpu}/thermal_throttle`;
         if (sysfs.readText(`${dir}/${THROTTLE_COUNT}`) === null) continue;
 
-        // The kernel already publishes this grouping, so take it rather than
-        // rebuild it. `core_cpus_list` is documented as "human-readable list of
-        // CPUs within the same core", rendered from one cpumask — so both
-        // siblings of a core emit the identical string ("0-1"), and the string
-        // itself is the key. No parsing: two CPUs are in the same core exactly
-        // when the kernel gives them the same answer.
+        // Both siblings of a core print the same list, so the text is the key.
+        // `core_id` and the like will not do: the ABI calls them platform-
+        // dependent.
         //
-        // `physical_package_id`, `die_id` and `core_id` are not a substitute:
-        // the ABI calls all three platform-dependent, and older kernels do not
-        // publish `die_id`, so two cores on different dies could share a key.
-        //
-        // `thread_siblings_list` is the same file's deprecated name, kept for
-        // kernels older than the rename in 5.3.
+        // `thread_siblings_list` is the name used before Linux 5.3.
         cpus.push({
             dir,
             key: sysfs.readText(`${cpu}/topology/core_cpus_list`)
@@ -88,8 +65,7 @@ function findCoreThrottleGroups(sysfs) {
         });
     }
 
-    // All or nothing: one CPU without topology means the whole list stays in
-    // threads rather than becoming a mixture.
+    // A partial grouping would count cores and threads in one list.
     if (cpus.some(cpu => cpu.key === null))
         return cpus.map(cpu => [cpu.dir]);
 
@@ -155,11 +131,8 @@ function hottest(sysfs, paths) {
 }
 
 /**
- * One temperature channel's three numbers, kept together.
- *
- * `create_core_attrs()` builds `_input`, `_crit` and — where the part has one —
- * `_max` from the same `temp_data`, so they describe one sensor. Splitting them
- * across channels is the one arithmetic this rule must never do.
+ * One temperature channel's three numbers. `create_core_attrs()` builds them from
+ * the same `temp_data`, so they describe one sensor.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string|null} label
@@ -175,15 +148,6 @@ const sensorAt = (sysfs, label, channel) => ({
 });
 
 /**
- * Every sibling's counter, kept separate.
- *
- * Collapsing a core's siblings to one number here — the first readable, say —
- * would mean the reported value could switch source between polls, and the
- * accumulators are per logical CPU: they drift apart across an offline/online
- * cycle.  A switch would then look like a jump, and the rule reads any increase
- * as a confirmed throttle.  Keeping them apart lets the rule compare each CPU
- * with its own history.
- *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {{coreGroups: string[][], cpuDirs: string[], zones: string[],
  *          channels: ReturnType<typeof findCoretempChannels>}} hardware
@@ -203,9 +167,7 @@ function read(sysfs, {coreGroups, cpuDirs, zones, channels}) {
             episodes: sysfs.readInt(`${dir}/${THROTTLE_COUNT}`),
             totalMs: sysfs.readInt(`${dir}/${THROTTLE_TOTAL_MS}`),
         }))),
-        // Flat, and in the order discovery fixed: these are per-CPU copies of a
-        // package-scope event, not a per-core signal, so grouping them by core
-        // would invite the rule to count them.
+        // Copies of one package event, not a signal per core.
         packageEpisodes: cpuDirs.map(dir => sysfs.readInt(`${dir}/${PACKAGE_THROTTLE_COUNT}`)),
         packageTempC: shown?.tempC ?? null,
         throttlePointC: shown?.throttlePointC ?? null,
@@ -228,9 +190,8 @@ export default {
         if (coreGroups.length + channels.packages.length + channels.cores.length
             + zones.length === 0) return [];
 
-        // The package attributes live in the same sysfs group as the core ones
-        // and are created with them, so the CPUs that offered a core counter are
-        // exactly the CPUs that can offer a package one.
+        // The package counters are created in the same sysfs group as the core
+        // ones.
         const hardware = {
             coreGroups,
             cpuDirs: coreGroups.flat(),
@@ -243,9 +204,6 @@ export default {
             read: () => read(sysfs, hardware),
             assess: assessCpu,
             temperatureC: reading => reading?.packageTempC ?? null,
-            // Offered beside the temperature so the rules can measure headroom
-            // rather than compare against an absolute number that means
-            // something different on every part.
             throttlePointC: reading => reading?.throttlePointC ?? null,
         }];
     },

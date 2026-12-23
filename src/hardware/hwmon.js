@@ -1,25 +1,15 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The three things every hwmon-backed adapter needs, in one place.
-//
-// The coretemp, k10temp and amdgpu adapters all find a device by its `name`, pair
-// a `tempN_label` with the `tempN_*` attributes beside it, and convert
-// millidegrees.  Doing it once keeps them rounding alike.
-//
-// Deliberately three small functions and not a framework: which label a backend
-// wants, and what it does when there is none, are its own business. This module
-// knows the layout `Documentation/hwmon/sysfs-interface` describes and nothing
-// about any particular chip.
+// What every hwmon-backed adapter needs: finding a device by its `name`, its
+// labelled temperature channels, and millidegrees as degrees. See
+// `Documentation/hwmon/sysfs-interface`.
 
 const HWMON_ROOT = '/sys/class/hwmon';
 
 /**
- * Every hwmon device reporting the given driver name, in natural order.
- *
- * A name is not unique: a machine can carry two of the same chip, and the
- * numbering of `hwmonN` is allocation order rather than anything stable. Callers
- * take the first that satisfies them rather than assuming there is one.
+ * Every hwmon device with this driver name. There can be several, and the number
+ * in `hwmonN` is only allocation order.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string} name  The driver's `name` attribute, e.g. 'coretemp'.
@@ -32,16 +22,11 @@ export function devicesNamed(sysfs, name) {
 }
 
 /**
- * The labelled *temperature* channels of one device, in natural order.
+ * The labelled temperature channels of one device, each as the prefix its
+ * attributes share, such as `…/hwmon2/temp1`: `_input` only means something
+ * beside its own `_crit`.
  *
- * A channel is the prefix the attributes share — `…/hwmon2/temp1` — because the
- * useful ones come in sets: `_input` is the reading and `_crit` is the trip
- * point it means anything against. Returning one attribute would make pairing
- * them the caller's problem, and pairing them across devices is a bug.
- *
- * Restricted to `tempN` on purpose. `Documentation/hwmon/sysfs-interface` gives
- * every sensor kind the same `_label` suffix, and `amdgpu` publishes a
- * `freq1_label` reading "sclk", with a perfectly readable `freq1_input` behind it.
+ * Only `tempN`: amdgpu also has a `freq1_label`, with a readable `freq1_input`.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string} device
@@ -57,11 +42,7 @@ export function temperatureChannels(sysfs, device) {
 }
 
 /**
- * A hwmon temperature attribute, in whole degrees Celsius.
- *
- * hwmon reports millidegrees. Rounded rather than truncated: 94 999 is 95 °C,
- * and reporting it as 94 would put a machine a degree further from its trip
- * point than it is.
+ * A hwmon temperature in whole degrees, rounded: 94999 is 95 °C.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string|null} path

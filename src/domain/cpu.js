@@ -81,17 +81,10 @@ function formatDuration(ms) {
 const advanced = (now, before) => now !== null && before !== null && now > before;
 
 /**
- * Compare one core's CPUs with their own previous values.
- *
- * Each CPU is compared with *its own* reading and never with a sibling's.  The
- * kernel keeps these counters per logical CPU, so siblings of one core drift
- * apart across an offline/online cycle; letting one stand in for another would
- * read that drift as a throttle event — and this is the signal the whole
- * extension treats as proof.
- *
- * A counter that went backwards (suspend/resume, a hotplug cycle) is not an
- * event either, and a change in how many CPUs the core reports means the set
- * was re-read, so no delta from it can be trusted.
+ * Compare each CPU of a core with its own previous values. The kernel keeps these
+ * counters per logical CPU, so siblings drift apart across an offline/online
+ * cycle, and comparing one with another would read that drift as a throttle. A
+ * counter that went backwards is a reset, not an event.
  *
  * @param {CpuCounters[]} current
  * @param {CpuCounters[]|null|undefined} previous
@@ -135,13 +128,8 @@ function throttlingCores(current, previous) {
 }
 
 /**
- * Did the package itself throttle?
- *
- * Every CPU carries a copy of the same package-scope counter, and with directed
- * package interrupts only one of them is updated — so this is a disjunction over
- * the copies, not a count of them.  Each copy is compared with its own history
- * for the same reason the core counters are: they are separate accumulators and
- * a value that switched source would read as a jump.
+ * Every CPU carries a copy of the package counter, and with directed interrupts
+ * only one is updated: any copy that advanced is one event.
  *
  * @param {(number|null)[]|undefined} current
  * @param {(number|null)[]|undefined} previous
@@ -177,31 +165,21 @@ export function assessCpu(reading, previous, {thresholds}) {
             throttlingCount: cores,
         };
 
-    // No individual core's sensor tripped, but the package's did.  Same grade of
-    // evidence, one event rather than a count — so no panel suffix, because
-    // there is no honest number to put in it.
+    // The package's sensor tripped and no core's did: one event, so no count.
     if (packageThrottled(reading.packageEpisodes, previous?.packageEpisodes))
         return {...confirmed, detail: `CPU package throttled since the last check${worstCore}`};
 
-    // No core entered a throttle, but one banked throttled time: it was
-    // throttling until a moment ago, and saying "nominal" now would be as wrong
-    // as the other way round.
+    // No core entered a throttle, but one was still in it until a moment ago.
     //
-    // `total_time_ms` is an accumulator the kernel advances at the de-assert, so
-    // the figure is the time banked by every episode that ended in this interval,
-    // not the length of one.  An episode that began before the last poll banks its
-    // whole length here, so the figure can also exceed the poll interval.
+    // `total_time_ms` is an accumulator the kernel advances at the de-assert: the
+    // figure sums every episode that ended in this interval, and can exceed the
+    // poll interval.
     if (endedMs > 0)
         return {...confirmed, detail: `Throttling ended since the last check${worstCore}`};
 
-    // Nothing readable anywhere: no package sensor, and no core channel either.
-    // A machine whose package `_input` failed while its cores answered is rare —
-    // `create_core_attrs()` builds both — but the cores are still evidence, and
-    // discarding them would report UNKNOWN beside a core at its trip point. The
-    // panel shows `?°C` in that case, and the popup line says which core spoke.
+    // The cores are still evidence when the package sensor cannot be read.
     const tightest = tightestSensor([
-        // The package channel carries a null label: its reading is the number
-        // already on the panel, so the wording has no need to attribute it.
+        // No label: this reading is already the number on the panel.
         {
             label: null,
             tempC: reading.packageTempC,
@@ -213,11 +191,8 @@ export function assessCpu(reading, previous, {thresholds}) {
     if (tempC === null && tightest === null)
         return {level: Confidence.UNKNOWN, summary, detail: 'Temperature unreadable'};
 
-    // No counter moved, so the verdict is the temperature tier's: headroom below
-    // the hardware's own trip point, and whatever the user asked to be told.
-    // The panel temperature is what the preference judges — "tell me at 88°C" is
-    // a statement about the figure on screen, and applying it to a sensor the
-    // user cannot see would turn the indicator amber with no visible cause.
+    // The custom temperatures judge the panel's figure: a warning about a sensor
+    // the user cannot see would have no visible cause.
     if (tightest === null && thresholds === NO_THRESHOLDS)
         return {level: assumedLevel(tempC), summary, detail:
             `No throttle point published, so judged by a typical ${ASSUMED_THRESHOLDS.warnC}°C`};

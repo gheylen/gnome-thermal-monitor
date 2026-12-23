@@ -55,10 +55,8 @@ function findGts(sysfs) {
         const before = gts.length;
         for (const gt of sysfs.list(`${card}/gt`).filter(name => /^gt\d+$/.test(name))) {
             const candidate = {label: gt, freqDir: `${card}/gt/${gt}`, perGt: true};
-            // Hold discovery to the bar the rule applies: a ceiling that is
-            // present but unreadable or zero would give a section that says "no
-            // data" for ever, while still counting as a GPU found and so
-            // suppressing the "no supported GPU" warning.
+            // A ceiling that reads as nothing would give a row that says "No
+            // data" for ever, and hide the warning that no GPU was found.
             if (sysfs.readInt(frequencyPath(candidate, 'RP0')) > 0) gts.push(candidate);
         }
 
@@ -71,25 +69,14 @@ function findGts(sysfs) {
 }
 
 /**
- * Read one GT.  Unlike xe, this can ask whether the GPU is busy without waking
- * it, and the whole shape of this function depends on that.
+ * Read one GT without waking a suspended GPU. From `intel_rps.c`:
  *
- * Verified in `intel_rps.c`:
+ * `act_freq_mhz` uses `with_intel_runtime_pm_if_in_use`: 0 when suspended, and no
+ * resume. `cur`, `max` and `RP0` are software fields, or `_if_in_use` again.
+ * `throttle_*` goes through `rps_read_mmio()`, which does resume.
  *
- *   act_freq_mhz   `intel_rps_read_actual_frequency()` — `with_intel_runtime_pm
- *                  _if_in_use`, so a suspended device answers 0 and stays
- *                  suspended.  That 0 is what `idle` is read from.
- *   cur/max/RP0    software fields (`rps->cur_freq`, `max_freq_softlimit`,
- *                  `rp0_freq`), or `_if_in_use` again under SLPC.  No resume.
- *   throttle_*     `rps_read_mask_mmio()` → `rps_read_mmio()` — plain
- *                  `with_intel_runtime_pm`, which *does* resume.
- *
- * So skipping the reason files on a parked GT genuinely avoids the wake here:
- * everything read before that decision leaves the device alone.  In xe the
- * equivalent skip cannot work, because every attribute that could answer the
- * question resumes the device first — see `gpu-xe.js`, which asks the PM core
- * instead.  The two adapters look different because the drivers are, and
- * making them match would break one of them.
+ * So `act` is read first, and the reasons only when it is not 0. xe has no such
+ * attribute; see `gpu-xe.js`.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {{freqDir: string, perGt: boolean}} gt
@@ -100,22 +87,13 @@ function read(sysfs, gt) {
     const throttleReason = name =>
         gt.perGt ? sysfs.readInt(`${gt.freqDir}/throttle_reason_${name}`) : null;
 
-    // The clock the GPU is actually running at: 0 when the engines are parked,
-    // and 0 when the device is runtime-suspended, which for our purposes is the
-    // same answer arrived at without a wake.
+    // 0 when the engines are parked or the device is suspended.
     const actualMhz = frequency('act');
     const idle = actualMhz === 0;
 
-    // `throttle_reason_status` carries `GT0_PERF_LIMIT_REASONS_MASK`, which is
-    // 0xde3 — bits 0, 1, 5, 6, 7, 8, 10 and 11, exactly the set the individual
-    // `throttle_reason_*` attributes each pick one bit out of.  A status of 0 is
-    // therefore every reason being 0, established by the same register read, so
-    // reading them again would be eight more MMIO reads (each through
-    // `with_intel_runtime_pm`) of a question already answered.
-    //
-    // Skipped when parked for the other reason: a parked engine is not
-    // throttling, and these are the only reads in this adapter that would resume
-    // a suspended GPU.
+    // `GT0_PERF_LIMIT_REASONS_MASK` covers exactly the bits the reason files each
+    // pick from, so a status of 0 answers all of them without eight more MMIO
+    // reads.
     const status = idle ? null : throttleReason('status');
     const reason = name => idle || status === 0 ? null : throttleReason(name);
 
@@ -126,8 +104,7 @@ function read(sysfs, gt) {
         maxMhz: frequency('max'),
         rp0Mhz: frequency('RP0'),
         idle,
-        // Nothing below this is published by the legacy layout, and the reason
-        // files only exist on Gen11+ even per-GT; all of it reads null there.
+        // The legacy layout and GPUs before Gen11 publish none of these.
         throttled: status,
         thermalReason: firstThermalReason(reason),
         prochot: reason('prochot'),

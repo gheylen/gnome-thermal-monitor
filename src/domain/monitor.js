@@ -1,19 +1,9 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Monitor — the aggregate that turns a set of hardware components into the one
-// thing the panel needs: a Snapshot.
-//
-// Every decision lives here rather than in the shell adapter, so all of it is
-// testable without GNOME: threshold normalisation, package-temperature
-// propagation, worst-level selection, the throttle linger, and the notification
-// edge.  The adapter's remaining job is to draw a Snapshot and to schedule the
-// next poll.
-//
-// The only I/O is `component.read()`, which reaches the kernel through the
-// injected Sysfs port.  Components are contractually forbidden from throwing;
-// Monitor enforces that anyway, isolating a misbehaving component as UNKNOWN
-// rather than losing the whole poll.
+// Monitor — turns a set of hardware components into the one thing the panel
+// needs: a Snapshot. Every decision lives here rather than in the shell adapter,
+// so all of it is testable without GNOME.
 
 import {Confidence, isNominal, isThrottling, worstOf} from './confidence.js';
 
@@ -29,9 +19,8 @@ export const LINGER_MS = 30_000;
  * @property {string} summary         Headline, shown beside the title.
  * @property {string} detail          Supporting line; '' to omit.
  * @property {number} [throttlingCount]
- *   How many physical CPU cores are confirmed throttling. Leave it out for
- *   anything that is not a CPU: it is shown and read out as cores. A number, not a rendered string: how it is written is `src/presentation.js`'s to
- *   decide, and the spoken form differs from the visual one.
+ *   Physical CPU cores confirmed throttling. Shown and read out as cores, so
+ *   leave it out for anything that is not a CPU.
  *
  * @typedef {object} Context          Shared inputs handed to every rule.
  * @property {number|null} packageTempC  CPU package temperature, if any component reports one.
@@ -76,12 +65,7 @@ const RULE_FAILED = Object.freeze({
 });
 
 /**
- * A rule is contractually required to answer with all three fields, and anything
- * else is a broken rule.
- *
- * The whole shape is checked, not just the level, because the two strings are
- * what the popup draws: a verdict carrying only a level shows
- * "undefined", which reads as a reading rather than as the failure it is. RULE_FAILED says "No data" instead, which is true.
+ * Both strings are checked too: the popup draws them, and would show "undefined".
  */
 const isVerdict = value =>
     value !== null && typeof value === 'object'
@@ -99,12 +83,8 @@ export class Monitor {
     #onError;
 
     /**
-     * The clock is required, and deliberately has no default.
-     *
-     * The linger is arithmetic on it, and the only clock that works here is a
-     * monotonic one: a wall clock that jumps backwards across suspend would hold
-     * the panel red indefinitely. A default of `Date.now` would be exactly the
-     * wrong answer, so a caller that forgets the clock is told.
+     * The clock has no default: `Date.now` can jump backwards across suspend,
+     * which would hold the panel red indefinitely.
      *
      * @param {Component[]} components
      * @param {object} options
@@ -137,8 +117,7 @@ export class Monitor {
         const readings = this.#components.map(component => this.#read(component));
         const previous = this.#previous;
 
-        // Advance the window before assessing, but hand the assessment the
-        // window as it stood, so every rule sees the same previous poll.
+        // Every rule sees the previous poll, not the one just stored.
         this.#previous = new Map(this.#components.map((component, i) =>
             [component.id, readings[i]]));
         this.#lastPoll = {readings, previous};
@@ -154,19 +133,11 @@ export class Monitor {
     }
 
     /**
-     * Re-answer the last poll against different thresholds, without touching the
-     * hardware or any of the state a poll advances.
+     * Re-answer the last poll against different thresholds. A settings write
+     * arrives on every step of a spin button, and must neither read sysfs again
+     * nor send a notification.
      *
-     * The thresholds are settings, and a settings write arrives on every step of
-     * a spin button.  Re-polling for each one would read all of sysfs inside the
-     * compositor, chop the throttle-delta window into slivers a burst can hide
-     * between, and could fire a notification as a side effect of the user
-     * adjusting a number.
-     *
-     * The error sink is deliberately not passed: a component that already failed
-     * has already been reported, and repeating it would put one line in the
-     * journal per step of a spin button.  The trade is that a rule which fails
-     * only under the *new* thresholds fails quietly until the next poll.
+     * Errors are not reported again: the poll already did.
      *
      * @param {import('./thresholds.js').Thresholds} thresholds
      * @returns {Snapshot|null} null before the first poll.
@@ -180,8 +151,7 @@ export class Monitor {
     }
 
     /**
-     * Run every rule.  Pure with respect to this Monitor's state — it reads
-     * none of it and writes none of it.
+     * Run every rule. Reads and writes none of this Monitor's state.
      *
      * @param {(object|null)[]} readings
      * @param {Map<string, object|null>} previous
@@ -203,8 +173,7 @@ export class Monitor {
     }
 
     /**
-     * Open the linger window on a confirmed throttle.  Only a poll does this: a
-     * reassessment answers the same readings and must not move time along.
+     * Only a poll does this: a reassessment must not move time along.
      *
      * @param {import('./confidence.js').Level} worst
      */
@@ -213,16 +182,8 @@ export class Monitor {
     }
 
     /**
-     * The linger deadline while it is still ahead of the clock, and null from
-     * the moment it is not.
-     *
-     * Closing the window is decided here, where the deadline is read, rather
-     * than on the next poll.  A reassessment runs between polls — a spin button
-     * writes a setting on every step of it — and one that trusted the stored
-     * deadline would answer CONFIRMED out of a window that had already closed,
-     * with no poll in between to notice.  The adapter does schedule a poll for
-     * the moment the window ends, but that is its own timer keeping the panel
-     * fresh; the domain must not need it to be right.
+     * The linger deadline, or null once it has passed. Decided when read, because
+     * a reassessment can run after the window closed and before the next poll.
      *
      * @returns {number|null}
      */
@@ -289,14 +250,9 @@ export class Monitor {
     }
 
     /**
-     * The shared CPU package temperature and, from the same sensor, the trip
-     * point it is measured against.
-     *
-     * Both or neither: a temperature from one channel and a TjMax from another
-     * would produce a headroom that describes no hardware at all. That extends
-     * to failure — a component whose *trip point* projection throws loses its
-     * temperature too, and the search moves on. The two are one answer, and
-     * half of one is the answer this rule exists to refuse.
+     * The shared CPU package temperature and its trip point, both from one
+     * sensor: two channels would give a headroom that describes no hardware. If
+     * either projection throws, the search moves on.
      *
      * @param {(object|null)[]} readings
      * @param {((id: string, error: unknown) => void)|undefined} report

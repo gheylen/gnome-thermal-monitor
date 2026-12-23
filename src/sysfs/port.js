@@ -1,15 +1,9 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The Sysfs port — the one outbound dependency every hardware adapter is
-// allowed to have.  Adapters never touch `gi://` or the filesystem directly;
-// they receive a Sysfs object and ask it for text, integers, and directory
-// listings.  Production wires in src/sysfs/gio.js; tests wire in an in-memory
-// fake (test/helpers/fake-sysfs.js).
-//
-// This module is pure: no I/O, no GJS.  It defines the contract, derives the
-// convenience operations from the three primitives, and guarantees the
-// invariants every adapter relies on (never throws; deterministic ordering).
+// The Sysfs port — the one outbound dependency a hardware adapter may have.
+// Production wires in src/sysfs/gio.js, tests an in-memory fake
+// (test/helpers/fake-sysfs.js). It never throws, and lists in a stable order.
 
 /**
  * @typedef {object} SysfsPrimitives  The three operations an adapter must supply.
@@ -26,9 +20,8 @@
  */
 
 /**
- * Parse a sysfs integer.  Deliberately strict: sysfs integer attributes hold a
- * bare decimal number, so anything else (empty, hex, "1200 kHz", overflow) is
- * missing data rather than a value to guess at.
+ * Parse a sysfs integer. Strict: anything but a bare decimal number is missing
+ * data, not a value to guess at.
  *
  * @param {string|null|undefined} text
  * @returns {number|null}
@@ -42,10 +35,8 @@ export function parseInteger(text) {
 }
 
 /**
- * Order names the way a human reads them: digit runs compare numerically, so
- * `cpu2` sorts before `cpu10`.  Directory order is otherwise unspecified by
- * the kernel, and several adapters index into the result across polls, so a
- * total, stable order is part of the port's contract.
+ * Natural order: `cpu2` before `cpu10`. The kernel promises no order, and
+ * adapters index into the result across polls.
  *
  * @param {string} a
  * @param {string} b
@@ -60,9 +51,7 @@ export function naturalCompare(a, b) {
         if (bothNumeric) {
             const diff = Number(l) - Number(r);
             if (diff !== 0) return Math.sign(diff);
-            // Equal in value but not in spelling — `cpu01` beside `cpu1`. Order
-            // them by the text so the result is a total order rather than one
-            // that leaves ties to whatever order the kernel happened to list.
+            // Equal in value, not in spelling: `cpu01` beside `cpu1`.
             if (l !== r) return l < r ? -1 : 1;
         } else if (l !== r) {
             return l < r ? -1 : 1;
@@ -72,8 +61,7 @@ export function naturalCompare(a, b) {
 }
 
 /**
- * Build a Sysfs port from its three primitives, adding the derived operations
- * and the ordering guarantee in one place so every adapter behaves alike.
+ * Build a Sysfs port from its three primitives.
  *
  * @param {SysfsPrimitives} primitives
  * @returns {Sysfs}
