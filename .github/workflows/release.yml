@@ -54,12 +54,19 @@ jobs:
               ;;
           esac
 
-      # That version's section of the changelog, up to the next one.
+      # That version's section of the changelog, up to the next one. A release page shows
+      # every newline as a line break, so a wrapped sentence goes back on one line.
       - name: Extract the release notes
         run: |
-          awk -v heading="## [${GITHUB_REF_NAME#v}]" \
-            '/^## \[/ { wanted = index($0, heading) == 1; next } wanted' \
-            CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          awk -v heading="## [${GITHUB_REF_NAME#v}]" '
+            /^## \[/ { wanted = index($0, heading) == 1; next }
+            wanted {
+              continues = previous !~ /^(#|$)/ && $0 !~ /^ *(- |#|$)/
+              if (continues) sub(/^ */, " "); else if (lines++) print ""
+              printf "%s", $0
+              previous = $0
+            }
+            END { print "" }' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           grep -q . "$RUNNER_TEMP/notes.md"
 
       - run: npm ci
