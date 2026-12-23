@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to integer extension versions as required by
 extensions.gnome.org.
 
-## [1] — unreleased
+## [1] — 2026-12-23
 
 First release, for GNOME Shell 46 to 51.
 

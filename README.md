@@ -54,13 +54,11 @@ The extension needs no root access, runs no other programs, and uses no network.
 
 Tested on GNOME Shell 46, 47, 48, 49, 50 and 51.
 
-Not on extensions.gnome.org yet. From source, with `make` and
-`glib-compile-schemas` installed (`libglib2.0-bin` on Debian and Ubuntu):
+Not on extensions.gnome.org yet. Download the zip from the
+[latest release](https://github.com/gheylen/gnome-thermal-monitor/releases/latest), then:
 
 ```bash
-git clone https://github.com/gheylen/gnome-thermal-monitor
-cd gnome-thermal-monitor
-make install
+gnome-extensions install --force thermal-throttle-monitor@gheylen.github.io.shell-extension.zip
 ```
 
 Log out and back in, then:
@@ -69,8 +67,8 @@ Log out and back in, then:
 gnome-extensions enable thermal-throttle-monitor@gheylen.github.io
 ```
 
-The installed extension is a link to the cloned folder, so keep the folder.
-`make uninstall` removes the link.
+`gnome-extensions uninstall` with the same name removes it. To run it from source
+instead, see [Contributing](CONTRIBUTING.md).
 
 ## Settings
 
@@ -95,7 +93,7 @@ While the screen is locked nothing is checked, and earlier notifications are rem
 ## Troubleshooting
 
 To see what the extension makes of your machine without installing it, run this
-in the cloned folder. It needs only `gjs`:
+in a clone of this repository. It needs only `gjs`:
 
 ```bash
 gjs -m test/gjs/smoke.gjs.js
