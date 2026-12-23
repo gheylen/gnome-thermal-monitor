@@ -43,7 +43,7 @@ make help         # list the targets, from the Makefile's own comments
 
 `make check` is the gate. Run it before proposing a change: CI runs it, and then
 `make verify-pins`, which needs the network, and `make test-prefs`, which needs
-GNOME.
+GNOME. A push is done when CI has passed on it, not before: read the result.
 
 In a Claude Code on the web session, `.claude/hooks/session-start.sh` has already
 installed the npm dev dependencies and two system packages the gate needs
@@ -179,7 +179,9 @@ syntax the shell rejects would otherwise reach users unchecked.
 
 `test/gjs/smoke.gjs.js` is the only test that substitutes nothing: the real
 registry, the real port, and whatever `/sys` the machine running it has. It can
-therefore assert only what holds on any machine, and prints what it found. A run on
+therefore assert only what holds on any machine, and prints what it found. `make
+test-gjs` runs it a second time with `--no-hardware`, because a CI runner has no
+sensors and a developer's laptop does: what fails there must fail here first. A run on
 new hardware belongs in the table in `docs/HOW-IT-DECIDES.md`.
 
 ## Releasing
