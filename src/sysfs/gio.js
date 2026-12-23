@@ -13,6 +13,7 @@
 // asks the PM core rather than the driver for exactly this reason.
 
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 
 import {makeSysfs} from './port.js';
 
@@ -23,7 +24,8 @@ const decoder = new TextDecoder('utf-8', {fatal: true});
 
 function readText(path) {
     try {
-        const [, bytes] = Gio.File.new_for_path(path).load_contents(null);
+        // Less than half the cost of Gio.File.load_contents() for a sysfs attribute.
+        const [, bytes] = GLib.file_get_contents(path);
         return decoder.decode(bytes).trim();
     } catch {
         return null; // absent, unreadable, a directory, or not valid UTF-8

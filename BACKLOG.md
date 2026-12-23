@@ -88,7 +88,7 @@ practice — gt0 is render, gt1 is media — but it is a convention, not somethi
 the driver states, and this project does not present a guess as a fact.
 
 ### Every sysfs read is synchronous, on the compositor thread
-`src/sysfs/gio.js` uses `load_contents`, `enumerate_children` and `query_info`
+`src/sysfs/gio.js` uses `file_get_contents`, `enumerate_children` and `query_info`
 synchronously, so a `show` handler that takes a mutex or resumes a device does
 so with GNOME Shell's main loop blocked behind it. Nothing read today is known
 to be slow — the adapters were audited attribute by attribute for exactly this —
