@@ -16,8 +16,7 @@
   "scripts": {
     "lint": "eslint .",
     "test": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \"test/**/*.test.js\"",
-    "test:gjs": "for t in test/gjs/*.gjs.js; do gjs -m \"$t\" || exit 1; done; gjs -m test/gjs/smoke.gjs.js --no-hardware",
-    "check": "make check"
+    "test:gjs": "for t in test/gjs/*.gjs.js; do gjs -m \"$t\" || exit 1; done; gjs -m test/gjs/smoke.gjs.js --no-hardware"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

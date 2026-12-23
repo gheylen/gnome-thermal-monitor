@@ -77,7 +77,7 @@ function thermalContext(packageTempC, packageThrottlePointC) {
     if (headroom > NEAR_THROTTLE_C) return '';
     return headroom <= 0
         ? ' — CPU at its throttle point'
-        : ` — CPU ${headroom}°C from its throttle point`;
+        : ` — CPU ${headroom}°C below its throttle point`;
 }
 
 /**

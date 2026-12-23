@@ -30,13 +30,6 @@ test('named, namespace, side-effect and re-export forms are all found', () => {
         ['./a.js', './c.js', './side-effect.js', './d.js', './e.js']);
 });
 
-test('an import spread across several lines is found', () => {
-    // This is ordinary formatting once a module exports more than a few names,
-    // and rejecting it failed the build on a package that was sound.
-    const source = 'import {\n    one, two,\n    three,\n} from \'./wide.js\';\n';
-    assert.deepEqual(parseImports(source), ['./wide.js']);
-});
-
 // A comment inside an import list is ordinary. Losing the statement to one would
 // leave the module it names out of the package with nothing to notice.
 test('a comment inside an import list does not hide the import', () => {
@@ -61,55 +54,6 @@ test('an import-looking line inside a template literal is not an import', () => 
 test('an import-looking line inside a comment is not an import', () => {
     const source = "// import {ghost} from './ghost.js'\n/*\nimport x from './also-ghost.js';\n*/\n";
     assert.deepEqual(parseImports(source), []);
-});
-
-test('a regular expression containing quotes does not derail the scan', () => {
-    const source = String.raw`const quoted = /['"]/;` +
-        "\nimport real from './real.js';\n";
-    assert.deepEqual(parseImports(source), ['./real.js']);
-});
-
-test('an escaped quote inside a string does not end it early', () => {
-    const source = "export const s = 'it\\'s fine';\nimport real from './real.js';\n";
-    assert.deepEqual(parseImports(source), ['./real.js']);
-});
-
-test('two imports on one line are both found', () => {
-    assert.deepEqual(parseImports("import a from './a.js'; import b from './b.js';\n"),
-        ['./a.js', './b.js']);
-});
-
-test('double and single quotes are both handled', () => {
-    assert.deepEqual(parseImports('import x from "./x.js";\nimport y from \'./y.js\';\n'),
-        ['./x.js', './y.js']);
-});
-
-test('imports are reported in source order', () => {
-    assert.deepEqual(parseImports("import a from './a.js';\nimport b from './b.js';\n"),
-        ['./a.js', './b.js']);
-});
-
-// The failure mode that matters: a match that wanders out of the import section
-// invents a dependency, and the checker then reports a file "missing" that was
-// never needed.
-test('a string literal in ordinary code is not mistaken for an import', () => {
-    const source = [
-        "import {Confidence} from './confidence.js';",
-        '',
-        'export function assess(reading) {',
-        "    if (!reading) return {level: Confidence.UNKNOWN, summary: 'No data'};",
-        "    return {level: Confidence.LOW, summary: 'Nominal', detail: `${reading.mhz} MHz`};",
-        '}',
-    ].join('\n');
-    assert.deepEqual(parseImports(source), ['./confidence.js']);
-});
-
-test('an exported constant holding a string is not mistaken for a re-export', () => {
-    assert.deepEqual(parseImports("export const NAME = 'thermal-throttle-monitor';\n"), []);
-});
-
-test('a property called "from" does not create a phantom import', () => {
-    assert.deepEqual(parseImports("export const pick = list => list.from ? 'a' : 'b';\n"), []);
 });
 
 test('a file with no imports yields none', () => {

@@ -54,6 +54,13 @@ test('and is forgotten if it is over by then', () => {
     assert.equal(gate.admits(throttling, INTERVAL, INTERVAL), false);
 });
 
+test('switched on halfway, the stretch under way is still announced', () => {
+    const gate = new NotificationGate();
+    assert.equal(gate.admits(began, 0, null), false);
+    assert.equal(gate.admits(throttling, 1000, INTERVAL), true);
+    assert.equal(gate.admits(throttling, 2000, INTERVAL), false);
+});
+
 test('a clock that was set back does not silence notifications', () => {
     const gate = new NotificationGate();
     gate.admits(began, INTERVAL, INTERVAL);

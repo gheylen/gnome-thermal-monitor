@@ -8,6 +8,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -69,6 +70,9 @@ class ComponentItem extends PopupMenu.PopupBaseMenuItem {
             style_class: 'ttm-state',
             y_align: Clutter.ActorAlign.CENTER,
         });
+        // Where a line is too long, the reading gives way: the title tells two GPUs apart.
+        for (const label of [this._title, this._state])
+            label.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
         this._detail = new St.Label({style_class: 'ttm-detail', opacity: DIM_OPACITY});
         this._detail.clutter_text.line_wrap = true;
 
@@ -332,8 +336,8 @@ class ThermalIndicator extends PanelMenu.Button {
 
     /** @param {import('./src/domain/monitor.js').Snapshot} snapshot */
     _notifyIfDue(snapshot) {
-        if (!this._settings.get_boolean('notify-on-throttle')) return;
-        const intervalMs = this._settings.get_int('notify-interval') * 60_000;
+        const intervalMs = this._settings.get_boolean('notify-on-throttle')
+            ? this._settings.get_int('notify-interval') * 60_000 : null;
         if (this._notificationGate.admits(snapshot, Date.now(), intervalMs)) this._notify(snapshot);
     }
 
@@ -343,8 +347,12 @@ class ThermalIndicator extends PanelMenu.Button {
         const {title, body} = throttleNotification(snapshot);
 
         // Not transient, unlike `Main.notify()`: a missed banner should still be in
-        // the message list, until it is dismissed or the screen locks.
+        // the message list, until it is dismissed or the screen locks. The new one goes
+        // first, because the source is destroyed with its last notification.
+        const outdated = [...source.notifications];
         source.addNotification(new MessageTray.Notification({source, title, body}));
+        for (const notification of outdated)
+            notification.destroy(MessageTray.NotificationDestroyedReason.REPLACED);
     }
 
     /**

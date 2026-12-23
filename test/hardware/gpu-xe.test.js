@@ -37,8 +37,8 @@ function gt(path, {
 const powered = (device = DEVICE, state = 'active') =>
     ({[`${device}/power/runtime_status`]: state});
 
-const machine = (files, {driverName = 'xe', runtimeStatus = 'active'} = {}) => fakeSysfs({
-    files: {...powered(DEVICE, runtimeStatus), ...files},
+const machine = (files, {driverName = 'xe'} = {}) => fakeSysfs({
+    files: {...powered(), ...files},
     links: {[`${DEVICE}/driver`]: `../../../bus/pci/drivers/${driverName}`},
 });
 
@@ -97,12 +97,19 @@ test('a reading carries the frequency shape and the throttle registers', async (
 // `act_freq` is what PCODE granted and `cur_freq` what was asked for. A GPU held
 // back by its firmware is where they differ, so showing the request would report
 // full speed on exactly the machine this extension exists for.
-test('the clock reported is the one granted, not the one requested', async () => {
-    const read = async over =>
-        (await (await driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, over))))[0].read()).currentMhz;
-    assert.equal(await read({act: 800, cur: 2000}), 800);
-    assert.equal(await read({act: 0, cur: 750}), 0, 'a parked GT runs at nothing');
-    assert.equal(await read({act: 'garbage', cur: 1500}), 1500, 'the request stands in');
+test('the clock reported is the one granted, and the requested one is not even read', async () => {
+    const read = [];
+    const clock = async act => {
+        const files = {...powered(), ...gt(`${DEVICE}/tile0/gt0`, {act, cur: 2000})};
+        const links = {[`${DEVICE}/driver`]: '../../../bus/pci/drivers/xe'};
+        const sysfs = fakeSysfs({files, links, onRead: path => read.push(path)});
+        return (await (await driver.discover(sysfs))[0].read()).currentMhz;
+    };
+    assert.equal(await clock(800), 800);
+    assert.equal(await clock(0), 0, 'a parked GT runs at nothing');
+    assert.equal(await clock('garbage'), null, 'the request does not stand in');
+    // `xe_guc_pc_get_cur_freq()` blocks RC6, so it wakes a parked GT.
+    assert.ok(!read.some(path => path.endsWith('/cur_freq')));
 });
 
 // `xe_gt_throttle.c` picks the attribute group per platform: `cri_throttle_attrs`
@@ -183,7 +190,7 @@ test('a parked GT has no clock, even where it still had one a moment earlier', a
 
 // The power fix that actually works. `xe_pm.h` defines `guard(xe_pm_runtime)`
 // over `xe_pm_runtime_get()`, which ends in an unconditional `pm_runtime_resume()`
-// — so act_freq, cur_freq, max_freq and gtidle/idle_status each resume a
+// — so act_freq, max_freq and gtidle/idle_status each resume a
 // suspended GPU, and with an autosuspend delay of 1000 ms a short poll interval
 // would stop it ever suspending. `power/runtime_status` belongs to the driver
 // model, not to xe: `runtime_status_show()` formats a field and returns.
@@ -219,13 +226,6 @@ test('a runtime-suspended device is read without touching one guarded attribute'
     ], 'anything else would have woken the GPU');
 });
 
-test('a device the PM core calls active is read normally', async () => {
-    const reading = await (await driver.discover(
-        machine(gt(`${DEVICE}/tile0/gt0`, {cur: 1500}), {runtimeStatus: 'active'})))[0].read();
-    assert.equal(reading.idle, false);
-    assert.equal(reading.currentMhz, 1500);
-});
-
 test('an absent runtime_status is not read as suspended', async () => {
     // A kernel built without runtime PM publishes no such file, and there is
     // then no suspend to avoid. Falling back to the xe attributes is right;
@@ -251,7 +251,7 @@ test('two xe devices produce distinct component ids', async () => {
     assert.deepEqual(components.map(c => c.id), ['gpu:xe:0', 'gpu:xe:1']);
 });
 
-test('a GT whose RP0 is unreadable or zero is not discovered', async () => {
+test('a GT whose lowest clock is unreadable or zero is not discovered', async () => {
     // Discovery must apply the same bar as the rule: otherwise the GT is kept,
     // reports "no data" forever, and suppresses the missing-GPU warning by
     // looking like a successful find.
@@ -266,7 +266,7 @@ test('a GT whose RP0 is unreadable or zero is not discovered', async () => {
 // `xe_gt_throttle_get_limit_reasons()` has already reduced the register to the
 // platform's own mask — so a status of 0 is the same read saying every reason
 // bit is 0. Each reason attribute is another MMIO read behind its own
-// `guard(xe_pm_runtime)`, so on a nominal machine that is seven per GT per poll
+// `guard(xe_pm_runtime)`, so on a nominal machine that is eight per GT per poll
 // for a question already answered.
 test('a GT reporting no limit does not have its reason registers read', async () => {
     const read = [];

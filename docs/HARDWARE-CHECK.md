@@ -18,7 +18,8 @@ what you know is in the machine:
 - **Every component is listed.** A Core Ultra laptop has a CPU, one GPU section per
   engine, and an NPU. The `no <category>` lines name what was not found.
 - **The CPU line names a plausible throttle point**, such as `18°C below the
-  throttle point (100°C)`. The number in brackets is TjMax.
+  throttle point (100°C)`. The number in brackets is TjMax, less any
+  offset that the maker set.
 - **An Intel GPU shows two plausible clocks**, such as `1900 / 2050 MHz`. A `?`
   means a path did not resolve.
 - **An AMD GPU shows a temperature**, with its channel named `edge`, `junction` or

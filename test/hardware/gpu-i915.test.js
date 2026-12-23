@@ -146,13 +146,6 @@ test('a PROCHOT reason on a GT reaches CONFIRMED', async () => {
     assert.match(verdict.detail, /PROCHOT/);
 });
 
-test('a thermal reason on a GT reaches HIGH', async () => {
-    const files = perGt('gt0', {reasons: {throttle_reason_status: 1, throttle_reason_thermal: 1}});
-    const [component] = await driver.discover(machine(files));
-    assert.equal(component.assess(await component.read(), null, {packageTempC: 50, thresholds: new Thresholds(85, 95)}).level,
-        Confidence.CONFIRMED);
-});
-
 test('every thermal reason i915 publishes is named, and no power limit is', async () => {
     const reasonFor = async reasons => {
         const [component] = await driver.discover(machine(perGt('gt0', {reasons})));
@@ -344,8 +337,8 @@ test('a GT that is limited has every reason read, so the cause can be named', as
         assert.ok(read.some(path => path.endsWith(`throttle_reason_${name}`)), name);
 });
 
-test('the clock reported is the one granted, not the one requested', async () => {
-    const read = async over => (await (await driver.discover(machine(perGt('gt0', over))))[0].read()).currentMhz;
-    assert.equal(await read({act: 600, cur: 1300}), 600);
-    assert.equal(await read({act: 'garbage', cur: 900}), 900, 'the request stands in');
+test('the clock reported is the one granted, never the one requested', async () => {
+    const read = async act => (await (await driver.discover(machine(perGt('gt0', {act, cur: 1300}))))[0].read()).currentMhz;
+    assert.equal(await read(600), 600);
+    assert.equal(await read('garbage'), null);
 });

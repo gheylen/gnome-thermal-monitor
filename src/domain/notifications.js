@@ -20,7 +20,8 @@ export class NotificationGate {
      *
      * @param {import('./monitor.js').Snapshot} snapshot
      * @param {number} nowMs
-     * @param {number} intervalMs
+     * @param {number|null} intervalMs  null while notifications are off, which leaves a
+     *   stretch to be announced if they are switched on before it ends.
      * @returns {boolean} true if this poll should be announced.
      */
     admits({level, throttleStarted, components}, nowMs, intervalMs) {
@@ -31,7 +32,7 @@ export class NotificationGate {
         const throttling = components.some(component => isThrottling(component.level));
         const sinceLastMs = this.#lastMs === null ? Infinity : nowMs - this.#lastMs;
         const tooSoon = sinceLastMs >= 0 && sinceLastMs < intervalMs;
-        if (!this.#pending || !throttling || tooSoon) return false;
+        if (!this.#pending || !throttling || tooSoon || intervalMs === null) return false;
 
         this.#pending = false;
         this.#lastMs = nowMs;

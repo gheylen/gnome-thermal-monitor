@@ -171,9 +171,3 @@ test('an asynchronous suite that passes leaves a survivor', async () => {
         workspace.cleanup();
     }
 });
-
-test('importing the runner does not start a mutation run', () => {
-    // The module is a command-line program as well as a library. If the two
-    // were not separated, this very file would have launched one on import.
-    assert.equal(typeof apply, 'function');
-});

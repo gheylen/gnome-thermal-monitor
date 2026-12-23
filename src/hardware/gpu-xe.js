@@ -100,14 +100,16 @@ async function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
     const status = await throttleAttribute('status');
     const reason = async name => status === 0 ? null : throttleAttribute(`reason_${name}`);
 
-    const [requestedMhz, maxMhz, rp0Mhz, slowedBy] = await Promise.all([
-        frequency('cur'), frequency('max'), frequency('rp0'), firstThrottleReason(reason),
+    const [maxMhz, rp0Mhz, slowedBy] = await Promise.all([
+        frequency('max'), frequency('rp0'), firstThrottleReason(reason),
     ]);
 
     return {
-        // They differ exactly when a GPU is held back. A parked GT has no clock, even
-        // where it still had one when `act_freq` was read.
-        currentMhz: idle ? 0 : actualMhz ?? requestedMhz,
+        // `act_freq` is what the GPU was granted. `cur_freq`, what was requested, says
+        // full speed exactly when the GPU is held back, and reading it wakes a parked GT
+        // (`xe_guc_pc_get_cur_freq()`). A parked GT has no clock, even where it still had
+        // one when `act_freq` was read.
+        currentMhz: idle ? 0 : actualMhz,
         maxMhz,
         rp0Mhz,
         idle,

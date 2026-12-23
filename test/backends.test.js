@@ -39,7 +39,7 @@ const hostile = (driver, file, onRead = () => {}) => makeSysfs({
 });
 
 /** Kernel driver names a backend looks for.  Add yours here. */
-const KERNEL_DRIVERS = ['coretemp', 'k10temp', 'amdgpu', 'xe', 'i915', 'intel_vpu'];
+const KERNEL_DRIVERS = ['coretemp', 'k10temp', 'amdgpu', 'xe', 'i915'];
 
 /** Absent hardware yields nothing, and no sysfs content makes a backend throw. */
 async function assertContract(driver, kernelDrivers) {

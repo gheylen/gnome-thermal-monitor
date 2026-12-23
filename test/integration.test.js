@@ -25,14 +25,6 @@ const CPU = '/sys/devices/system/cpu';
 const THRESHOLDS = new Thresholds(88, 94);
 
 /**
- * A Core Ultra-style laptop: four Intel cores with a coretemp package sensor, a
- * two-tile xe GPU (render busy, media parked), and an NPU.
- *
- * The returned handle keeps the sysfs contents mutable, so a test can advance a
- * counter or heat the package between polls exactly as the kernel would — and
- * the components discovered once at boot keep reading the live values.
- */
-/**
  * The reason flags `xe_gt_throttle.c` registers for every non-Crescent-Island
  * platform (`throttle_attrs[]`), all clear. Describing the whole group matters:
  * an adapter that reported a power limit as heat would look correct against a
@@ -43,6 +35,14 @@ const XE_REASONS = {
     reason_prochot: 0, reason_ratl: 0, reason_vr_thermalert: 0, reason_vr_tdc: 0,
 };
 
+/**
+ * A Core Ultra-style laptop: four Intel cores with a coretemp package sensor, an xe
+ * GPU with two GTs (render busy, media parked), and an NPU.
+ *
+ * The returned handle keeps the sysfs contents mutable, so a test can advance a
+ * counter or heat the package between polls exactly as the kernel would — and
+ * the components discovered once at boot keep reading the live values.
+ */
 function laptop({onRead} = {}) {
     const files = {
         ...filesIn('/sys/class/hwmon/hwmon4', {
@@ -147,7 +147,7 @@ const popup = snapshot => snapshot.components.map(component => {
     return [title, reading ? `${state}, ${reading}` : state, detail];
 });
 
-test('a Core Ultra laptop is discovered as CPU, two GPU tiles and an NPU', async () => {
+test('a Core Ultra laptop is discovered as CPU, two GPU engines and an NPU', async () => {
     const {monitor, missing, warnings} = await boot(laptop().sysfs);
     assert.deepEqual(monitor.components.map(component => component.id),
         ['cpu:intel', 'gpu:xe:0', 'gpu:xe:1', 'npu:intel']);
@@ -231,7 +231,7 @@ test('the CPU trip point reaches the NPU section through the shared context', as
     machine.packageMilliC(94_000);     // six degrees below the 100 °C trip point
     const hot = await poll(monitor, THRESHOLDS);
     assert.equal(popup(hot).at(-1)[2],
-        '950 / 1950 MHz (49%) — CPU 6°C from its throttle point');
+        '950 / 1950 MHz (49%) — CPU 6°C below its throttle point');
 
     machine.npuBusyUs(2_000_000);
     machine.packageMilliC(60_000);
@@ -282,13 +282,13 @@ test('a runtime-suspended GPU reads as idle rather than being woken up', async (
     const machine = laptop();
     const {monitor} = await boot(machine.sysfs);
     assert.equal(popup(await poll(monitor, THRESHOLDS))[1][1], 'Nominal',
-        'the render tile is busy while the device is active');
+        'the render GT is busy while the device is active');
 
     machine.runtimeStatus('suspended');
     const asleep = await poll(monitor, THRESHOLDS);
     assert.deepEqual(popup(asleep)[1],
         ['GPU — Render', 'Idle', ''], 'answered from the PM core');
-    assert.equal(popup(asleep)[2][1], 'Idle', 'and the media tile too');
+    assert.equal(popup(asleep)[2][1], 'Idle', 'and the media GT too');
 });
 
 test('a poll reads no more than it needs, and nothing of a sleeping GPU', async () => {
@@ -298,7 +298,7 @@ test('a poll reads no more than it needs, and nothing of a sleeping GPU', async 
 
     read.length = 0;
     await poll(monitor, THRESHOLDS);
-    assert.ok(read.length <= 49, `${read.length} files: is each one worth it on battery?`);
+    assert.ok(read.length <= 47, `${read.length} files: is each one worth it on battery?`);
     assert.equal(new Set(read.filter(path => !path.endsWith('/runtime_status'))).size,
         read.filter(path => !path.endsWith('/runtime_status')).length, 'and none of them twice');
 

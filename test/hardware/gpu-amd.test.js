@@ -90,9 +90,9 @@ test('every published channel becomes a sensor with its own trip point', async (
     }))).read();
 
     assert.deepEqual(reading.sensors, [
-        {label: 'edge', tempC: 61, throttlePointC: 100, targetC: null},
-        {label: 'junction', tempC: 88, throttlePointC: 110, targetC: null},
-        {label: 'mem', tempC: 74, throttlePointC: 105, targetC: null},
+        {label: 'edge', tempC: 61, throttlePointC: 100},
+        {label: 'junction', tempC: 88, throttlePointC: 110},
+        {label: 'mem', tempC: 74, throttlePointC: 105},
     ]);
 });
 

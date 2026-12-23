@@ -52,21 +52,3 @@ test('an error with a cause passes it through untouched', () => {
     const [call] = captured(() => log.error('Poll failed:', cause));
     assert.deepEqual(call, ['error', `${PREFIX} Poll failed:`, cause]);
 });
-
-test('an error with no cause does not write the word "undefined"', () => {
-    // `console.error(message, undefined)` formats both arguments, so every such
-    // line arrived in the journal with a bare "undefined" stuck to the end of it.
-    const [call] = captured(() => log.error('Failed to enable:'));
-    assert.deepEqual(call, ['error', `${PREFIX} Failed to enable:`],
-        'the absent cause is omitted, not logged');
-});
-
-test('a falsy cause is still a cause', () => {
-    // null and 0 are things a caller can genuinely have; only undefined means
-    // "there is nothing to report here".
-    for (const cause of [null, 0, '', false]) {
-        const [call] = captured(() => log.error('x:', cause));
-        assert.equal(call.length, 3, `cause ${JSON.stringify(cause)} was dropped`);
-        assert.equal(call[2], cause);
-    }
-});

@@ -66,7 +66,7 @@ test('working below 85% shows the shortfall as a percentage', () => {
 test('a CPU near its trip point is mentioned, and never raises the level', () => {
     const busy = () => assessNpu(npu({currentMhz: 1000, busyUs: 5000}), npu({busyUs: 1000}), hot);
     assert.equal(busy().level, Confidence.LOW);
-    assert.equal(busy().detail, '1000 / 2000 MHz (50%) — CPU 6°C from its throttle point');
+    assert.equal(busy().detail, '1000 / 2000 MHz (50%) — CPU 6°C below its throttle point');
 });
 
 test('a CPU at its trip point is worded without a number', () => {

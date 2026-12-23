@@ -94,7 +94,6 @@ async function read(sysfs, {device, channels}) {
             label,
             tempC: await degreesAt(sysfs, `${channel}_input`),
             throttlePointC: await degreesAt(sysfs, `${channel}_crit`),
-            targetC: null, // amdgpu publishes no equivalent of it.
             ...channels.length === 1 && {limit: 'critical point'},
         }))),
     ]);

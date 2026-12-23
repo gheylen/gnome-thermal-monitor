@@ -107,7 +107,7 @@ test('a level the hardware did not ask for is attributed to the user', () => {
 
     // And says nothing when the hardware is the one talking.
     const near = reading([sensor('edge', 95, 100)]);
-    assert.doesNotMatch(assessGpuTemperature(near, null, quiet).detail, /threshold/);
+    assert.doesNotMatch(assessGpuTemperature(near, null, quiet).detail, /reached your/);
 });
 
 test('the previous reading is unused, because every signal is instantaneous', () => {

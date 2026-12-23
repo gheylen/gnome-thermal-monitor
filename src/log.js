@@ -13,10 +13,8 @@ export function warn(message) {
 
 /**
  * @param {string} message
- * @param {unknown} [cause]  Omitted rather than logged when there is none: a
- *   `console.error(msg, undefined)` writes a bare "undefined" into the journal.
+ * @param {unknown} cause
  */
 export function error(message, cause) {
-    if (cause === undefined) console.error(`${PREFIX} ${message}`);
-    else console.error(`${PREFIX} ${message}`, cause);
+    console.error(`${PREFIX} ${message}`, cause);
 }

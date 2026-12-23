@@ -171,25 +171,29 @@ export function assessCpu(reading, previous, {thresholds}) {
         {
             label: null,
             tempC: reading.packageTempC,
-            throttlePointC: reading.throttlePointC ?? null,
-            targetC: reading.targetC ?? null,
+            throttlePointC: reading.throttlePointC,
+            targetC: reading.targetC,
         },
         ...reading.coreTemps ?? [],
     ]);
     if (tempC === null && tightest === null)
         return {level: Confidence.UNKNOWN, summary, detail: 'Temperature unreadable'};
 
+    // Without counters, as on AMD, the absence of a throttle here proves nothing.
+    const silence = total === 0 ? ['this CPU does not report throttling'] : [];
+
     // The custom temperatures judge the panel's figure: a warning about a sensor
     // the user cannot see would have no visible cause.
     if (tightest === null && thresholds === NO_THRESHOLDS) {
         const level = assumedLevel(tempC);
         const {warnC, critC} = ASSUMED_THRESHOLDS;
-        return {level, summary, detail: 'No throttle point published, so judged by a typical '
-            + `${level === Confidence.HIGH ? critC : warnC}°C`};
+        return {level, summary, detail: ['No throttle point published, so judged by a typical '
+            + `${level === Confidence.HIGH ? critC : warnC}°C`, ...silence].join(' — ')};
     }
 
     const {level, clauses} = assessHeadroom(tightest, tempC, thresholds);
-    return {level, summary, detail: clauses.join(' — ') || 'No throttle point published'};
+    if (clauses.length === 0) clauses.push('No throttle point published');
+    return {level, summary, detail: [...clauses, ...silence].join(' — ')};
 }
 
 /** A temperature with neither a throttle point nor a preference to judge it by. */

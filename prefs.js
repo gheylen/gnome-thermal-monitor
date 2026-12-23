@@ -26,9 +26,9 @@ export default class ThermalThrottleMonitorPreferences extends ExtensionPreferen
             'Keep Showing Throttling', 'Seconds to stay red afterwards, so a short burst is not missed'));
 
         const alerts = this._group(page, 'Alerts',
-            'Warnings follow the throttle point of your own hardware.');
+            'Warnings follow the throttle point of your own hardware, where it publishes one.');
         const notify = this._expanderRow(settings, 'notify-on-throttle',
-            'Notifications', 'Send one when the hardware records throttling');
+            'Notifications', 'Send one when the hardware reports throttling (Intel only)');
         notify.add_row(this._spinRow(settings, 'notify-interval',
             'Minimum Interval', 'Minutes between notifications'));
         alerts.add(notify);

@@ -66,6 +66,17 @@ const many = Array.from({length: 250}, (_, i) => `cpu${i}`);
 for (const name of many) write(`many/${name}`, '');
 deepEqual('list reads a directory longer than one batch', await gioSysfs.list(`${root}/many`), many);
 
+// The shell draws at `CLUTTER_PRIORITY_REDRAW`, which is 150. As long as it has something
+// to draw, no answer may come in between.
+const drawUntil = GLib.get_monotonic_time() + 100_000;
+let drawing = true;
+GLib.idle_add(150, () => {
+    drawing = GLib.get_monotonic_time() < drawUntil;
+    return drawing;
+});
+await gioSysfs.readText(`${root}/device/name`);
+check('a read lets the shell draw first', !drawing);
+
 // What extension.js relies on at teardown: nothing rejects, and nothing is left waiting.
 const inFlight = [
     gioSysfs.readText(`${root}/device/name`),

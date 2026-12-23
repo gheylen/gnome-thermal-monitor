@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// A minimal test harness for the two files that run under `gjs`.
+// A minimal test harness for the files that run under `gjs`.
 //
 // Node's test runner is not available here, and pulling one in would mean
 // shipping a dependency into the only place this project runs real GJS — the
-// point of which is to be as close to the shell as possible. Twenty lines of
-// TAP-ish output is enough.
+// point of which is to be as close to the shell as possible. TAP-ish output is
+// enough.
 
 import System from 'system';
 

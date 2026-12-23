@@ -14,21 +14,21 @@
     <key name="temp-warn" type="i">
       <default>88</default>
       <range min="50" max="125"/>
-      <summary>Warning temperature (°C)</summary>
+      <summary>Custom warm temperature (°C)</summary>
       <description>With custom-temperatures, report the CPU or an AMD GPU as Warm at or above this temperature, even where the hardware still has headroom.</description>
     </key>
 
     <key name="temp-crit" type="i">
       <default>94</default>
       <range min="50" max="125"/>
-      <summary>Critical temperature (°C)</summary>
+      <summary>Custom hot temperature (°C)</summary>
       <description>With custom-temperatures, report the CPU or an AMD GPU as Hot at or above this temperature, even where the hardware still has headroom. Never reported as Throttled: only the hardware itself can say that.</description>
     </key>
 
     <key name="poll-interval" type="i">
       <default>10</default>
       <range min="1" max="60"/>
-      <summary>Poll interval (seconds)</summary>
+      <summary>Update interval (seconds)</summary>
       <description>How often to read the sensors and counters. At most 60 seconds, because throttling is reported per interval; at least 1 second, the shortest period at which the NPU driver's busy counter can be read without affecting job submission.</description>
     </key>
 

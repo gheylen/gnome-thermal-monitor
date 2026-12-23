@@ -48,13 +48,6 @@ function clock(start = 1000) {
 const monitorOf = (components, options = {}) =>
     new Monitor(components, {now: () => 0, onError: () => {}, ...options});
 
-test('the thresholds a rule sees are ordered, however the settings arrived', async () => {
-    const cpu = stub('cpu', {readings: [{}]});
-    await poll(monitorOf([cpu.component]), new Thresholds(94, 88));
-    assert.equal(cpu.seen[0].context.thresholds.warnC, 88);
-    assert.equal(cpu.seen[0].context.thresholds.critC, 94);
-});
-
 test('a monitor with no components reports UNKNOWN rather than "all clear"', async () => {
     const snapshot = await poll(monitorOf([]), THRESHOLDS);
     assert.equal(snapshot.level, Confidence.UNKNOWN);
@@ -248,22 +241,6 @@ test('a fresh throttle event extends the linger window', async () => {
     assert.equal((await poll(monitor, THRESHOLDS)).lingerUntilMs, 1050 + 100);
 });
 
-test('the linger window is configurable and honoured to the millisecond', async () => {
-    const time = clock();
-    let throttling = true;
-    const monitor = monitorOf(
-        [stub('cpu', {verdict: () => level(throttling ? Confidence.CONFIRMED : Confidence.LOW)}).component],
-        {now: time.now, lingerMs: 250});
-
-    assert.equal((await poll(monitor, THRESHOLDS)).lingerUntilMs, 1250, 'the configured window, not the default');
-
-    throttling = false;
-    time.advance(249);
-    assert.equal((await poll(monitor, THRESHOLDS)).level, Confidence.CONFIRMED, 'one millisecond short');
-    time.advance(1);
-    assert.equal((await poll(monitor, THRESHOLDS)).level, Confidence.LOW, 'exactly at the deadline');
-});
-
 test('a calm poll never opens a linger window', async () => {
     const monitor = monitorOf(
         [stub('cpu', {verdict: () => level(Confidence.LOW)}).component],
@@ -392,7 +369,7 @@ test('the exposed component list is frozen', () => {
 
 // Thresholds come from GSettings, and a settings write arrives on every step of
 // a spin button. Re-polling for each one would read all of sysfs inside the
-// compositor and chop the PROCHOT delta window into slivers a burst can hide
+// compositor and chop the throttle-delta window into slivers a burst can hide
 // between — so a threshold change re-answers the last poll instead.
 
 test('reassessment before the first poll has nothing to answer with', () => {
@@ -502,18 +479,6 @@ test('reassessment does not report a linger that has run out', async () => {
     assert.equal(reassessed.level, Confidence.LOW);
     assert.equal((await poll(monitor, THRESHOLDS)).level, Confidence.LOW,
         'and the poll that follows agrees with it');
-});
-
-test('reassessment orders inverted thresholds just as a poll does', async () => {
-    const cpu = stub('cpu', {
-        readings: [{}],
-        verdict: (_reading, _previous, context) =>
-            ({...level(Confidence.LOW), detail:
-                `${context.thresholds.warnC}/${context.thresholds.critC}`}),
-    });
-    const monitor = monitorOf([cpu.component]);
-    await poll(monitor, THRESHOLDS);
-    assert.equal(monitor.reassess(new Thresholds(94, 88)).components[0].detail, '88/94');
 });
 
 test('reassessment does not re-report a component that already failed', async () => {

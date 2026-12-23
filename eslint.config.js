@@ -12,7 +12,6 @@ import js from '@eslint/js';
 const GJS_GLOBALS = {
     console: 'readonly',
     TextDecoder: 'readonly',
-    TextEncoder: 'readonly',
 };
 
 /** Globals the GJS command-line runtime adds on top. */
@@ -20,8 +19,6 @@ const GJS_SCRIPT_GLOBALS = {
     ...GJS_GLOBALS,
     print: 'readonly',
     printerr: 'readonly',
-    log: 'readonly',
-    logError: 'readonly',
 };
 
 /** The subset of Node's globals the test suite actually uses. */
@@ -29,9 +26,7 @@ const NODE_GLOBALS = {
     console: 'readonly',
     process: 'readonly',
     URL: 'readonly',
-    TextDecoder: 'readonly',
     TextEncoder: 'readonly',
-    structuredClone: 'readonly',
 };
 
 // Anything that would drag a runtime into a layer that must stay portable.
@@ -70,7 +65,7 @@ const TOO_NEW_FOR_THE_FLOOR = [
 // ability, so the list of them is closed; `.` stands for the `/` a selector cannot hold.
 const PREMISE = [{
     selector: 'ImportDeclaration[source.value=/^(gi|resource):/]' +
-        ':not([source.value=/^gi:..(Adw|Clutter|Gio|GLib|GObject|Gtk|St)$/])' +
+        ':not([source.value=/^gi:..(Adw|Clutter|Gio|GLib|GObject|Gtk|Pango|St)$/])' +
         ':not([source.value=/^resource:...org.gnome.(' +
         'shell.extensions.extension|shell.ui.(main|messageTray|panelMenu|popupMenu)|' +
         'Shell.Extensions.js.extensions.prefs).js$/]), ImportExpression',

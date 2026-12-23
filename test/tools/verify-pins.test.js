@@ -13,7 +13,7 @@
 
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
@@ -25,7 +25,6 @@ const SHA = '3d3c42e5aac5ba805825da76410c181273ba90b1';
 function check(workflows) {
     const dir = mkdtempSync(join(tmpdir(), 'ttm-pins-'));
     try {
-        mkdirSync(dir, {recursive: true});
         for (const [name, contents] of Object.entries(workflows))
             writeFileSync(join(dir, name), contents);
         const {status, stdout} = spawnSync('sh', [SCRIPT, '--offline', dir], {encoding: 'utf8'});

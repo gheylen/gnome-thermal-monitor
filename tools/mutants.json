@@ -556,18 +556,6 @@
   },
   {
     "file": "src/log.js",
-    "from": "    if (cause === undefined) console.error(`${PREFIX} ${message}`);\n    else console.error(`${PREFIX} ${message}`, cause);",
-    "to": "    console.error(`${PREFIX} ${message}`, cause);",
-    "describes": "Log: an absent cause is written as \"undefined\""
-  },
-  {
-    "file": "src/log.js",
-    "from": "if (cause === undefined)",
-    "to": "if (!cause)",
-    "describes": "Log: a falsy cause is dropped"
-  },
-  {
-    "file": "src/log.js",
     "from": "const PREFIX = '[ThermalThrottleMonitor]';",
     "to": "const PREFIX = '';",
     "describes": "Log: the prefix a bug report greps for is gone"
@@ -742,7 +730,7 @@
   },
   {
     "file": "src/domain/npu.js",
-    "from": "        ? ' — CPU at its throttle point'\n        : ` — CPU ${headroom}°C from its throttle point`;",
+    "from": "        ? ' — CPU at its throttle point'\n        : ` — CPU ${headroom}°C below its throttle point`;",
     "to": "        ? ' — CPU at its throttle point'\n        : ' — CPU near its throttle point';",
     "describes": "NPU: the CPU's remaining headroom is not quantified"
   },
@@ -833,8 +821,8 @@
   {
     "file": "src/sysfs/gio.js",
     "suite": "gjs",
-    "from": "            return bytes;\n        } catch {\n            return null;",
-    "to": "            return bytes;\n        } catch {\n            return new Uint8Array();",
+    "from": "            }\n        } catch {\n            return null;",
+    "to": "            }\n        } catch {\n            return new Uint8Array();",
     "describes": "Gio: an unreadable file is an empty one rather than missing data"
   },
   {
@@ -912,27 +900,15 @@
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "idle ? 0 : actualMhz ?? requestedMhz",
-    "to": "idle ? 0 : requestedMhz",
+    "from": "idle ? 0 : actualMhz,",
+    "to": "idle ? 0 : await frequency('cur'),",
     "describes": "Xe: the requested clock shown as the actual one"
   },
   {
-    "file": "src/hardware/gpu-xe.js",
-    "from": "idle ? 0 : actualMhz ?? requestedMhz",
-    "to": "idle ? 0 : actualMhz",
-    "describes": "Xe: no fallback when the actual clock is unreadable"
-  },
-  {
     "file": "src/hardware/gpu-i915.js",
-    "from": "currentMhz: actualMhz ?? requestedMhz,",
-    "to": "currentMhz: requestedMhz,",
+    "from": "currentMhz: actualMhz,",
+    "to": "currentMhz: await frequency('cur'),",
     "describes": "i915: the requested clock shown as the actual one"
-  },
-  {
-    "file": "src/hardware/gpu-i915.js",
-    "from": "currentMhz: actualMhz ?? requestedMhz,",
-    "to": "currentMhz: actualMhz,",
-    "describes": "i915: no fallback when the actual clock is unreadable"
   },
   {
     "file": "src/presentation.js",
@@ -1074,7 +1050,7 @@
   },
   {
     "file": "src/domain/gpu.js",
-    "from": "reading.throttled === 0 ? 'no limit active' : ",
+    "from": "throttled === 0 ? 'no limit active'\n            : ",
     "to": "",
     "describes": "GPU: a power limit suspected although the driver rules it out"
   },
@@ -1111,8 +1087,8 @@
   },
   {
     "file": "src/sysfs/gio.js",
-    "from": "load_contents_async(cancellable)",
-    "to": "load_contents_async(null)",
+    "from": "read_async(PRIORITY, cancellable)",
+    "to": "read_async(PRIORITY, null)",
     "describes": "Gio: a read that cannot be cancelled",
     "suite": "gjs"
   },
@@ -1184,8 +1160,8 @@
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "idle ? 0 : actualMhz ?? requestedMhz",
-    "to": "actualMhz ?? requestedMhz",
+    "from": "idle ? 0 : actualMhz,",
+    "to": "actualMhz,",
     "describes": "Xe: a parked GT shown with a clock"
   },
   {
@@ -1241,5 +1217,30 @@
     "from": "{attribute: 'prochot', label:",
     "to": "{attribute: 'pl2', label:",
     "describes": "GPU: PROCHOT is not read"
+  },
+  {
+    "file": "src/domain/gpu.js",
+    "from": "throttled === null ? 'this GPU does not report why'\n        : throttled === 0",
+    "to": "throttled === 0",
+    "describes": "GPU: a cause named where the driver reports none"
+  },
+  {
+    "file": "src/domain/cpu.js",
+    "from": "total === 0 ? ['this CPU does not report throttling'] : []",
+    "to": "[]",
+    "describes": "CPU: silent about having no counters"
+  },
+  {
+    "file": "src/domain/notifications.js",
+    "from": " || intervalMs === null",
+    "to": "",
+    "describes": "Notification: sent while they are off"
+  },
+  {
+    "file": "src/sysfs/gio.js",
+    "from": "const PRIORITY = GLib.PRIORITY_DEFAULT_IDLE;",
+    "to": "const PRIORITY = GLib.PRIORITY_DEFAULT;",
+    "describes": "Gio: a poll holds up drawing",
+    "suite": "gjs"
   }
 ]

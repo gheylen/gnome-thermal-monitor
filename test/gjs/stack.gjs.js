@@ -75,8 +75,7 @@ clock = 30_001;
 const cooled = await poll(monitor, thresholds);
 equal('the panel clears once the linger expires', cooled.level, Confidence.MEDIUM);
 
-// The newest and most arithmetic of the rules, evaluated on the engine that
-// ships it: 92 °C against a TjMax of 100 °C is eight degrees of headroom, which
+// Evaluated on the engine that ships it: 92 °C against a TjMax of 100 °C is eight degrees of headroom, which
 // is inside the kernel's own ten-degree band and so MEDIUM on the hardware's
 // account rather than the user's.
 equal('the temperature tier reports headroom, not an absolute number',

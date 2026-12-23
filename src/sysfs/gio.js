@@ -10,13 +10,24 @@ import GLib from 'gi://GLib';
 
 import {makeSysfs} from './port.js';
 
-Gio._promisify(Gio.File.prototype, 'load_contents_async');
+Gio._promisify(Gio.File.prototype, 'read_async');
+Gio._promisify(Gio.InputStream.prototype, 'read_bytes_async');
+Gio._promisify(Gio.InputStream.prototype, 'close_async');
 Gio._promisify(Gio.File.prototype, 'enumerate_children_async');
 Gio._promisify(Gio.File.prototype, 'query_info_async');
 Gio._promisify(Gio.FileEnumerator.prototype, 'next_files_async');
 Gio._promisify(Gio.FileEnumerator.prototype, 'close_async');
 
 const BATCH = 100;
+
+/** No sysfs attribute is longer than a page. */
+const MAX_BYTES = 4096;
+
+/**
+ * Below drawing (`CLUTTER_PRIORITY_REDRAW`), so that a frame waits for the answer of one
+ * file and not for a whole poll.
+ */
+const PRIORITY = GLib.PRIORITY_DEFAULT_IDLE;
 
 /**
  * @param {Gio.Cancellable} cancellable  Ends every read in flight. A cancelled read
@@ -26,8 +37,13 @@ const BATCH = 100;
 export function createSysfs(cancellable) {
     async function readBytes(path) {
         try {
-            const [bytes] = await Gio.File.new_for_path(path).load_contents_async(cancellable);
-            return bytes;
+            const file = await Gio.File.new_for_path(path).read_async(PRIORITY, cancellable);
+            try {
+                const bytes = await file.read_bytes_async(MAX_BYTES, PRIORITY, cancellable);
+                return bytes.toArray();
+            } finally {
+                await file.close_async(PRIORITY, null);
+            }
         } catch {
             return null;
         }
@@ -38,13 +54,13 @@ export function createSysfs(cancellable) {
             const names = [];
             const entries = await Gio.File.new_for_path(path).enumerate_children_async(
                 Gio.FILE_ATTRIBUTE_STANDARD_NAME, Gio.FileQueryInfoFlags.NONE,
-                GLib.PRIORITY_DEFAULT, cancellable);
+                PRIORITY, cancellable);
             let batch;
             do {
-                batch = await entries.next_files_async(BATCH, GLib.PRIORITY_DEFAULT, cancellable);
+                batch = await entries.next_files_async(BATCH, PRIORITY, cancellable);
                 names.push(...batch.map(info => info.get_name()));
             } while (batch.length > 0);
-            await entries.close_async(GLib.PRIORITY_DEFAULT, cancellable);
+            await entries.close_async(PRIORITY, cancellable);
             return names;
         } catch {
             return [];
@@ -55,7 +71,7 @@ export function createSysfs(cancellable) {
         try {
             const info = await Gio.File.new_for_path(`${devicePath}/driver`).query_info_async(
                 Gio.FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET, Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
-                GLib.PRIORITY_DEFAULT, cancellable);
+                PRIORITY, cancellable);
             return (info.get_symlink_target() ?? '').split('/').pop() || null;
         } catch {
             return null;

@@ -29,20 +29,12 @@ const PREFERRED_LABELS = ['Tdie', 'Tctl'];
  * @returns {Promise<string|null>} Channel prefix, e.g. `/sys/class/hwmon/hwmon3/temp1`.
  */
 async function findChannel(sysfs, device) {
-    const byLabel = new Map();
-    let firstChannel = null;
-    for (const {label, channel} of await temperatureChannels(sysfs, device)) {
-        if (await sysfs.readText(`${channel}_input`) === null) continue;
-        firstChannel ??= channel;
-        if (label !== null) byLabel.set(label, channel);
-    }
-
-    // Some k10temp versions ship no labels at all.
-    if (firstChannel === null && await sysfs.readText(`${device}/temp1_input`) !== null)
-        firstChannel = `${device}/temp1`;
-
-    const preferred = PREFERRED_LABELS.map(label => byLabel.get(label)).find(Boolean);
-    return preferred ?? firstChannel;
+    const labelled = await temperatureChannels(sysfs, device);
+    const preferred = PREFERRED_LABELS
+        .map(wanted => labelled.find(({label}) => label === wanted)?.channel)
+        .find(Boolean);
+    const channel = preferred ?? `${device}/temp1`; // Before Zen there are no labels.
+    return await sysfs.readText(`${channel}_input`) === null ? null : channel;
 }
 
 /**

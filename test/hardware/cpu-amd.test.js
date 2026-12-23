@@ -82,25 +82,8 @@ test('Tctl is the second choice', async () => {
     assert.equal((await component.read()).packageTempC, 55);
 });
 
-test('with neither preferred label, the first readable input is used', async () => {
-    const component = await discoverOne(k10temp({
-        temp2_label: 'Tccd1', temp2_input: '48000',
-        temp3_label: 'Tccd2', temp3_input: '99000',
-    }));
-    assert.equal((await component.read()).packageTempC, 48);
-});
-
 test('a k10temp with no labels at all falls back to temp1_input', async () => {
     assert.equal((await (await discoverOne(k10temp({temp1_input: '44000'}))).read()).packageTempC, 44);
-});
-
-test('a labelled input that cannot be read is not selected', async () => {
-    const files = k10temp({
-        temp1_label: 'Tdie', temp1_input: '70000',
-        temp2_label: 'Tctl', temp2_input: '55000',
-    });
-    const sysfs = fakeSysfs({files, unreadable: [`${HWMON}/temp1_input`]});
-    assert.equal((await (await driver.discover(sysfs))[0].read()).packageTempC, 55);
 });
 
 test('a k10temp exposing no usable input at all yields no component', async () => {

@@ -70,3 +70,4 @@ jobs:
         with:
           files: dist/*.shell-extension.zip
           body_path: ${{ runner.temp }}/notes.md
+          fail_on_unmatched_files: true

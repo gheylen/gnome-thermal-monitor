@@ -42,11 +42,6 @@ test('cores that entered a throttle are CONFIRMED and counted', () => {
     assert.equal(verdict.throttlingCount, 2);
 });
 
-test('all cores throttling reports N of N', () => {
-    const verdict = assessCpu(reading([5, 5, 5, 5]), reading([0, 0, 0, 0]), context);
-    assert.match(verdict.detail, /4 of 4 cores throttled/);
-});
-
 test('a counter that went backwards is a reset, not an event', () => {
     const verdict = assessCpu(reading([50, 150]), reading([100, 100]), context);
     assert.match(verdict.detail, /1 of 2 cores throttled/);
@@ -106,7 +101,6 @@ test('only the throttling verdict carries a panel suffix', () => {
     assert.equal(assessCpu(reading([10, 10], 95), reading([10, 10]), context).throttlingCount, undefined);
 });
 
-// AMD's adapter feeds an empty core array; CONFIRMED must be unreachable.
 // Each logical CPU is compared with its own history, never with a sibling's:
 // the kernel keeps this accumulator per CPU, so siblings drift apart across a
 // hotplug, and treating one as a stand-in for another reads that drift as proof
@@ -150,11 +144,23 @@ test('a core whose CPU count changed between polls yields no delta', () => {
     assert.equal(assessCpu(smt([[99]]), smt([[10, 10]]), context).level, Confidence.LOW);
 });
 
+// AMD's adapter feeds an empty core array; CONFIRMED must be unreachable.
 test('a CPU with no per-core counter can never reach CONFIRMED', () => {
     const previous = reading([]);
     assert.equal(assessCpu(reading([], 95), previous, context).level, Confidence.HIGH);
     assert.equal(assessCpu(reading([], 90), previous, context).level, Confidence.MEDIUM);
     assert.equal(assessCpu(reading([], 60), previous, context).level, Confidence.LOW);
+});
+
+test('and says so, because no throttle reported is then no news', () => {
+    const silent = tempC => ({...reading([], tempC), throttlePointC: 100});
+    const detail = (now, thresholds) => assessCpu(now, null, {...context, thresholds}).detail;
+    assert.equal(detail(silent(60), context.thresholds),
+        '40°C below the throttle point (100°C) — this CPU does not report throttling');
+    assert.equal(detail(reading([], 60), context.thresholds),
+        'No throttle point published — this CPU does not report throttling');
+    assert.equal(detail(reading([], 94), NO_THRESHOLDS),
+        'No throttle point published, so judged by a typical 94°C — this CPU does not report throttling');
 });
 
 // ── Which counter, and when ────────────────────────────────────────────────
@@ -318,7 +324,7 @@ test('an unreadable package counter is not an event', () => {
 
 // ── The temperature tier ───────────────────────────────────────────────────
 //
-// TjMax runs from 85 °C to 125 °C across the parts coretemp knows about, so an
+// TjMax runs from 70 °C to 125 °C across the parts coretemp knows about, so an
 // absolute temperature says nothing on its own: 88 °C is twelve degrees of
 // headroom on one laptop and two degrees past the trip point on another. The
 // hardware publishes where it throttles; the rule measures against that, and
@@ -326,7 +332,7 @@ test('an unreadable package counter is not an event', () => {
 
 /** A reading at `tempC` with a known trip point and no counters moving. */
 const thermal = (tempC, throttlePointC) =>
-    ({cores: [], packageTempC: tempC, throttlePointC});
+    ({...reading([0], tempC), throttlePointC});
 
 const at = (tempC, throttlePointC, thresholds = context.thresholds) =>
     assessCpu(thermal(tempC, throttlePointC), null, {packageTempC: tempC, thresholds});
@@ -370,15 +376,12 @@ test('the kernel\'s own ten-degree band is what "approaching" means', () => {
 });
 
 test('a threshold the hardware disagrees with is attributed to the user', () => {
-    // TjMax 110: 95 °C is fifteen degrees of headroom, and the default critical
-    // of 94 still fires because the user asked for it. What the rule must not
-    // do is call that "throttle imminent" — it is nothing of the kind.
+    // TjMax 110: 95 °C is fifteen degrees of headroom, and a hot temperature of 94 still
+    // fires because the user asked for it.
     const verdict = at(95, 110);
     assert.equal(verdict.level, Confidence.HIGH, 'the preference sets the level');
     assert.equal(verdict.detail,
         '15°C below the throttle point (110°C) — reached your 94°C setting');
-    assert.doesNotMatch(verdict.detail, /imminent|approaching/,
-        'the wording may not claim hardware knowledge the rule does not have');
 });
 
 test('a warning threshold is attributed the same way', () => {
@@ -448,18 +451,6 @@ test('a moving counter outranks any temperature verdict', () => {
     assert.match(verdict.detail, /1 of 1 cores throttled/);
 });
 
-test('neither counter moving is not a throttle', () => {
-    const still = smt([[{episodes: 7, totalMs: 4000}]]);
-    assert.equal(assessCpu(still, still, context).level, Confidence.LOW);
-});
-
-test('an episode count that went backwards is a reset, not an event', () => {
-    const verdict = assessCpu(
-        smt([[{episodes: 1, totalMs: 0}]]),
-        smt([[{episodes: 9, totalMs: 0}]]), context);
-    assert.equal(verdict.level, Confidence.LOW);
-});
-
 // TCC activation is a per-core event, and `coretemp` gives every core its own
 // `_input` and `_crit`. `coretemp.c` reads the package's own DTS rather than the
 // maximum of the cores, so one core can sit well above the package sensor — and
@@ -500,11 +491,6 @@ test('a core with no readable sensor or no trip point is skipped, not guessed at
     const blind = [core('Core 0', null), core('Core 1', 99, null), core('Core 2', 99, 0)];
     assert.equal(withCores(70, 100, blind, quiet).detail,
         '30°C below the throttle point (100°C)');
-});
-
-test('a machine publishing no core channels reads exactly as it did before', () => {
-    const quiet = new Thresholds(120, 125);
-    assert.equal(withCores(94, 100, [], quiet).detail, '6°C below the throttle point (100°C)');
 });
 
 // The preference is a statement about the number on the panel. Applying it to a

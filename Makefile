@@ -8,10 +8,8 @@ EXT_DIR := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
 SOURCES := src/ schemas/ icons/ extension.js prefs.js stylesheet.css metadata.json LICENSE
 
 .DEFAULT_GOAL := check
-.PHONY: all help check lint test test-gjs test-prefs test-shell test-matrix schema pack pins mutate verify-pins \
+.PHONY: help check lint test test-gjs test-prefs test-shell test-matrix schema pack pins mutate verify-pins \
 	install uninstall clean
-
-all: pack
 
 ## help     List these targets.
 #

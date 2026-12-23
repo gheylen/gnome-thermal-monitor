@@ -136,7 +136,7 @@ to the person who did.
 
 **Confidence is the ubiquitous language.** The project exists because a
 temperature is not a throttle. Only the hardware itself earns `CONFIRMED`:
-the CPU's per-core thermal (TCC) event counter, or an Intel GPU driver's
+the CPU's thermal (TCC) event counters, or an Intel GPU driver's
 throttle reason flags. See `src/domain/cpu.js` for why the kernel's
 `THERM_STATUS_PROCHOT` is not the PROCHOT# pin.
 Everything else caps at `HIGH`. The NPU, which publishes no throttle signal at
@@ -177,8 +177,9 @@ it. So `Monitor.read()` is a promise and `Monitor.update()` a plain function: no
 decision can be interrupted halfway. `extension.js` runs one poll at a time, and asks
 its `Gio.Cancellable` before it touches a widget, because a lock screen can disable
 the extension during a read. The gain is that a slow file holds up nobody. The price is
-processor time: on a Core Ultra 7 268V a poll takes about 11 ms of it instead of 2, in
-stretches of about 3 ms and at most 9 in 900 polls.
+processor time: on a Core Ultra 7 268V a poll takes about 12 ms of it instead of 3. It
+has a lower priority than drawing, so that a frame waits for part of a poll at most: 4 ms
+instead of 8, the median of 100 polls on a busy machine.
 
 ## Quality requirements
 
@@ -187,7 +188,7 @@ Each has a measure, and a check that fails when the measure is missed.
 | Quality | Situation | Required | Checked by |
 |---|---|---|---|
 | Correctness | A sensor is hot but nothing throttled | Never *Throttled*: only a hardware report gives that | `make test`, with every line and branch of `src/` covered except `gio.js`, which `make test-gjs` runs; `make mutate`, where every planted defect must be caught; `make test-shell` for what is drawn |
-| Responsiveness | A driver takes long to answer | The shell's thread never waits for a file | `make lint` refuses the synchronous file calls of Gio and GLib |
+| Responsiveness | A driver takes long to answer, or the shell has a frame to draw | The shell's thread never waits for a file, and drawing goes first | `make lint` refuses the synchronous file calls of Gio and GLib; `make test-gjs` |
 | Fault tolerance | A backend fails, or a file is missing or holds nonsense | Only that component shows *No data* | `test/backends.test.js`, for every backend; `test/domain/monitor.test.js` |
 | Freshness | A driver stops answering | *No data* within two update intervals, never the old value; one read left waiting, not one per poll | `test/domain/monitor.test.js`, `make test-shell` |
 | Clean exit | The extension is disabled, also during a read | No widget, timer, signal or notification left, and nothing drawn afterwards | `make test-shell` |

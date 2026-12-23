@@ -98,18 +98,6 @@ test('an absent throttle point reads as null rather than as zero', async () => {
     assert.equal(reading.throttlePointC, null);
 });
 
-test('the thermal-zone fallback offers no throttle point', async () => {
-    // x86_pkg_temp's trip points are the programmable thresholds, not TjMax,
-    // so a machine on this path has none to give and must not invent one.
-    const files = {
-        ...cores([10]),
-        ...filesIn('/sys/class/thermal/thermal_zone3', {type: 'x86_pkg_temp', temp: '77000'}),
-    };
-    const reading = await (await discoverOne(files)).read();
-    assert.equal(reading.packageTempC, 77);
-    assert.equal(reading.throttlePointC, null);
-});
-
 test('a machine with neither counters nor a sensor yields no component', async () => {
     assert.deepEqual(await driver.discover(fakeSysfs()), []);
 });
@@ -183,17 +171,6 @@ test('a temperature alone is enough to be useful', async () => {
     assert.equal(reading.packageTempC, 72);
 });
 
-test('only the package sensor is used, not per-core inputs', async () => {
-    const component = await discoverOne({
-        ...filesIn('/sys/class/hwmon/hwmon2', {
-            name: 'coretemp',
-            temp1_label: 'Package id 0', temp1_input: '61000',
-            temp2_label: 'Core 0', temp2_input: '99000',
-        }),
-    });
-    assert.equal((await component.read()).packageTempC, 61);
-});
-
 test('the x86_pkg_temp thermal zone is the fallback when coretemp is absent', async () => {
     const component = await discoverOne({
         '/sys/class/thermal/thermal_zone0/type': 'acpitz',
@@ -201,7 +178,8 @@ test('the x86_pkg_temp thermal zone is the fallback when coretemp is absent', as
         '/sys/class/thermal/thermal_zone7/type': 'x86_pkg_temp',
         '/sys/class/thermal/thermal_zone7/temp': '68000',
     });
-    assert.equal((await component.read()).packageTempC, 68);
+    const {packageTempC, throttlePointC} = await component.read();
+    assert.deepEqual([packageTempC, throttlePointC], [68, null], 'its trip points are not TjMax');
 });
 
 test('the thermal-zone fallback is found beyond the first ten zones', async () => {

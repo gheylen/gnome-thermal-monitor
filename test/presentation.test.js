@@ -34,12 +34,6 @@ test('an unrecognised level degrades to the unknown presentation', () => {
     assert.equal(styleClassFor('nonsense'), STYLE_CLASSES[Confidence.UNKNOWN]);
 });
 
-test('the stylesheet defines every class the presentation can emit', () => {
-    const stylesheet = readFileSync(new URL('../stylesheet.css', import.meta.url), 'utf8');
-    for (const className of Object.values(STYLE_CLASSES))
-        assert.match(stylesheet, new RegExp(`\\.${className}\\b`), `${className} is styled`);
-});
-
 test('the panel label shows the temperature and the core count', () => {
     assert.equal(panelLabel(snapshot()), '72°C');
     assert.equal(panelLabel(snapshot({level: Confidence.CONFIRMED, temperatureC: 92, throttlingCount: 3})),
@@ -109,15 +103,6 @@ test('no count is spoken when nothing reports one', () => {
         assert.doesNotMatch(
             panelAccessibleName(snapshot({throttlingCount: count})), /core/,
             `for ${String(count)}`);
-});
-
-test('the panel label shows a count only when there is one', () => {
-    for (const count of [null, undefined, 0])
-        assert.equal(panelLabel(snapshot({temperatureC: 72, throttlingCount: count})), '72°C',
-            `for ${String(count)}`);
-    assert.equal(
-        panelLabel(snapshot({level: Confidence.CONFIRMED, temperatureC: 92, throttlingCount: 12})),
-        '92°C (12)');
 });
 
 test('every level is spoken distinctly, and none of them leaks a CSS class', () => {

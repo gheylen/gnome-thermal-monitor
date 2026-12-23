@@ -98,7 +98,7 @@ function snapshotOf(state, over = {}) {
             {id: 'media', title: 'GPU — Media/Codec', level: 'idle', summary: 'Idle',
                 detail: '0 / 1200 MHz'},
             {id: 'npu', title: 'NPU', level: 'low', summary: 'Active',
-                detail: `950 / 1950 MHz (49%)${level === 'low' ? '' : ' — CPU 4°C from its throttle point'}`},
+                detail: `950 / 1950 MHz (49%)${level === 'low' ? '' : ` — CPU ${100 - parseInt(summary)}°C below its throttle point`}`},
         ],
         ...over,
     };
@@ -167,6 +167,9 @@ async function run() {
     check('dismissing it retires the source', ourSources().length === 0);
     button()._notify(snapshotOf('confirmed'));
     check('and the next one still arrives', ourSources().length === 1);
+    button()._notify(snapshotOf('confirmed'));
+    check('a newer one takes its place', ourSources()[0]?.notifications.length === 1,
+        `${ourSources()[0]?.notifications.length} in the list`);
 
     // ── Hiding ─────────────────────────────────────────────────────────────
 
@@ -217,6 +220,16 @@ async function run() {
         row._state.get_transformed_extents().get_x() + row._state.width
             <= row.get_transformed_extents().get_x() + row.width + 1);
     check('no state label is pushed out of its row', rowFits);
+
+    const crowded = snapshotOf('calm');
+    Object.assign(crowded.components[2], {
+        title: 'GPU — Media/Codec (1)', level: 'low', summary: 'Frequency limited',
+        detail: '1000 / 1200 MHz ceiling — set by software, not the hardware',
+    });
+    actor._render(crowded);
+    await sleep(200);
+    check('a long title is never cut off',
+        !actor._rows.get('media')._title.clutter_text.get_layout().is_ellipsized());
 
     const weights = Object.keys(MACHINE).map(state => {
         actor._render(snapshotOf(state));

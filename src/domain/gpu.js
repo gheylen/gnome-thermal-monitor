@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Integrated GPU rules, shared by the xe and i915 adapters. Two tiers of
+// Intel GPU rules, shared by the xe and i915 adapters. Two tiers of
 // evidence:
 //
 // Throttle reason flags: the driver's own report that the GPU was slowed down, and
@@ -17,8 +17,7 @@ import {Confidence} from './confidence.js';
 
 /**
  * @typedef {object} GpuReading
- * @property {number|null} currentMhz  Actual clock; the requested one only where
- *   the driver cannot say.
+ * @property {number|null} currentMhz  Actual clock, never the requested one.
  * @property {number|null} maxMhz      Current ceiling (may be driver-capped).
  * @property {number|null} rp0Mhz      Hardware boost ceiling; the yardstick.
  * @property {boolean} idle            Render/media engines parked.
@@ -55,6 +54,12 @@ function guard(reading) {
     return null;
 }
 
+/** @param {number|null} throttled  null where the driver publishes no reasons. */
+const reasonBelowMaximum = throttled =>
+    throttled === null ? 'this GPU does not report why'
+        : throttled === 0 ? 'no limit active'
+            : 'P-state or power limit';
+
 /**
  * The frequency-shape tier. Takes no context: a warm CPU must not turn a software
  * cap into heat.
@@ -86,8 +91,7 @@ function assessFrequency(reading) {
         return {
             level: Confidence.LOW,
             summary: 'Below maximum',
-            detail: `${frequencyText(reading)} — `
-                + (reading.throttled === 0 ? 'no limit active' : 'P-state or power limit'),
+            detail: `${frequencyText(reading)} — ${reasonBelowMaximum(reading.throttled)}`,
         };
 
     return {level: Confidence.LOW, summary: 'Nominal', detail: frequencyText(reading)};
