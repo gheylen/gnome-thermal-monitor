@@ -89,9 +89,8 @@ const run = (command, args, cwd) => new Promise((resolve_, reject) => {
  *
  * Not exported: it is `apply()`'s default, and `apply()` takes it as a parameter
  * so the cases in `test/tools/mutate.test.js` can drive it with a fake instead
- * of running a suite each. This runner is itself a guard, and a guard nobody has
- * watched fail is not known to work — its first draft reported every mutant
- * killed because the tests never ran.
+ * of running a suite each. This runner is itself a guard, and has to be seen
+ * to fail.
  *
  * @param {string} workspace
  * @param {'node'|'gjs'} [suite]

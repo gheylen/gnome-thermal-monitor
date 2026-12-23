@@ -32,5 +32,4 @@ First release, for GNOME Shell 46 to 51.
 - AMD support has not been tried on the hardware.
 - CPU throttling has been observed on one machine, an Intel Core Ultra 7 268V. GPU
   throttling has not been observed yet.
-- GNOME Shell 51 is tested; 46 to 50 are supported according to their source.
 - English only.

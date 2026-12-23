@@ -364,9 +364,7 @@ test('a sustained power limit is not reported as a thermal throttle', () => {
 
 test('a software frequency ceiling is not a thermal finding at any temperature', () => {
     // `max_freq` is a request software makes, not something the hardware
-    // reports. Escalating it on a warm package used to paint the same red as a
-    // confirmed PROCHOT, because HIGH and CONFIRMED share a colour. It is now
-    // LOW — the user's own power policy, reported back to them — so the panel
+    // reports. It is LOW — the user's own power policy, reported back to them — so the panel
     // level comes from the CPU rather than from TLP doing its job.
     const machine = laptop();
     machine.set(`${GPU}/tile0/gt0/freq0/max_freq`, 1000);

@@ -3,8 +3,7 @@
 
 // `tools/mutants.json` is the record of what the test suite is required to
 // catch, and a mutant whose anchor no longer matches the source is a check that
-// silently stopped checking — the failure mode this repository has been caught
-// by more than once.
+// silently stopped checking.
 //
 // `make mutate` already refuses a stale anchor, but only after running the whole
 // suite once per mutant, which is minutes. Everything here is decidable by
@@ -65,8 +64,8 @@ test('every anchor is still present in its file', () => {
         `re-anchor these on the code as it is now:\n  ${stale.join('\n  ')}`);
 });
 
-// The runner once reported every mutant killed because this very file ran inside
-// the mutated tree and noticed the missing anchor. A control is an edit that
+// A suite can fail in the mutated tree for a reason of its own, and every mutant
+// would then read as killed. A control is an edit that
 // changes nothing, so a run in which one dies is void.
 test('each runtime has a control that must survive', () => {
     const controls = mutants.filter(mutant => mutant.control);
@@ -87,8 +86,7 @@ test('two mutants never share a description', () => {
 test('a mutant is answered by a runtime that can load the file', () => {
     // Node cannot import `src/sysfs/gio.js` at all — it starts with `gi://Gio`.
     // A mutant aimed there and left on the default suite would be run against
-    // tests that never see the change, and this project has already shipped one
-    // guard that reported success because the thing it checked never ran.
+    // tests that never see the change.
     for (const mutant of mutants) {
         const needsGjs = mutant.file === 'src/sysfs/gio.js';
         assert.equal(mutant.suite ?? 'node', needsGjs ? 'gjs' : 'node',

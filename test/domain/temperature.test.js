@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Headroom below a trip point, on its own — the judgement that turned out not
-// to be a CPU rule the moment a second driver wanted it.
+// Headroom below a trip point, on its own.
 //
 // `test/domain/cpu.test.js` exercises all of this through `assessCpu`, where it
 // is one tier of a larger verdict. These cases ask it directly, so the shared

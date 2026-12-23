@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The mutation runner is itself a guard, and this repository has already been
-// caught by a guard that could not fail: its first draft copied only some of the
-// tree into its workspace, so the suite failed there for reasons unrelated to
-// any mutant and every mutant was reported killed. A clean sweep meant nothing.
+// The mutation runner is itself a guard: if the suite failed in its
+// workspace for reasons unrelated to any mutant, every mutant would be reported
+// killed, and a clean sweep would mean nothing.
 //
 // `apply()` takes the suite runner as an argument for exactly this reason —
 // these cases drive it with a fake and assert what it concludes, and, just as
@@ -148,8 +147,7 @@ test('a mutant names the runtime that must catch it', async () => {
 // The suites are child processes, so a real run is asynchronous and several
 // mutants are in flight at once. A missing `await` would make every mutant with
 // a slow failure read as surviving, and leave the file mutated for whichever
-// worker took the next one — the same silent, sweeping wrongness this runner's
-// first draft had.
+// worker took the next one.
 test('an asynchronous suite is waited for, not merely started', async () => {
     const workspace = workspaceOf();
     const rejectsLater = async () => {

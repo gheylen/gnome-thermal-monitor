@@ -62,7 +62,7 @@ test('working below 85% shows the shortfall as a percentage', () => {
 // can offer is that the CPU it shares a die with is close to its trip point.
 // That is stated as an observation about the CPU, and only where there is a trip
 // point to measure against — "hotter than a number the user typed" is not a fact
-// about heat, and it was what this line used to be built on.
+// about heat.
 test('a CPU near its trip point is mentioned, and never raises the level', () => {
     const busy = () => assessNpu(npu({currentMhz: 1000, busyUs: 5000}), npu({busyUs: 1000}), hot);
     assert.equal(busy().level, Confidence.LOW);

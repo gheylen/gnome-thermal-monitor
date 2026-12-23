@@ -16,9 +16,10 @@ The `xe` paths have been read on a Core Ultra 7 268V, but no thermal reason has 
 seen asserted on any GPU. `i915` has not been run on hardware at all.
 
 ### Older shells
-`make test-shell` has run on GNOME Shell 51 only. The APIs the extension uses were
-checked against the 46.0 source; 47 to 50 are inferred. 45 is not supported:
-`MessageTray.Source` and `Notification` took positional arguments there.
+`make test-shell` tests the installed shell only. Versions 46 to 50 were tested by
+hand in unprivileged Fedora 40 to 44 root filesystems, so a later change to
+`extension.js` can break one unnoticed. 45 is not supported: `MessageTray.Source`
+and `Notification` took positional arguments there.
 
 ### Screen readers
 Every popup row is focusable and carries an accessible name, which

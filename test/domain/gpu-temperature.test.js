@@ -50,9 +50,7 @@ test('CONFIRMED is structurally unreachable', () => {
 
 test('the clock is reported and never judged', () => {
     // A GPU idling at 300 MHz is a GPU with nothing to do. amdgpu publishes no
-    // maximum beside `freq1_input`, so there is no ceiling to read it against —
-    // and this project has already once painted a frequency it could not
-    // explain as heat.
+    // maximum beside `freq1_input`, so there is no ceiling to read it against.
     for (const currentMhz of [300, 1800, 2900]) {
         const verdict = assessGpuTemperature(
             reading([sensor('edge', 61)], currentMhz), null, quiet);

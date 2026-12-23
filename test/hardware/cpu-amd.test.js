@@ -168,3 +168,10 @@ test('the per-die channels are not offered to the rule', () => {
     })).read();
     assert.equal(reading.coreTemps, undefined);
 });
+
+test('the trip point is offered to the other rules beside the temperature', () => {
+    const component = discoverOne(k10temp({temp1_input: '62000', temp1_crit: '95000'}));
+    const reading = component.read();
+    assert.deepEqual([component.temperatureC(reading), component.throttlePointC(reading)], [62, 95]);
+    assert.deepEqual([component.temperatureC(null), component.throttlePointC(null)], [null, null]);
+});

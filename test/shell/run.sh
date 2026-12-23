@@ -67,6 +67,8 @@ export DBUS_SYSTEM_BUS_ADDRESS
 
 gsettings set org.gnome.shell enabled-extensions "['$uuid', '$probe']"
 gsettings set org.gnome.shell welcome-dialog-last-shown-version 999
+# Without this GNOME 47 asks systemd-localed for a default, and crashes when it is absent.
+gsettings set org.gnome.desktop.input-sources sources "[('xkb', 'us')]"
 status=0
 timeout 60 dbus-run-session --config-file="$sandbox/bus.conf" -- gnome-shell --headless --no-x11 \
     --virtual-monitor 1280x800 --wayland-display ttm-test >"$sandbox/log" 2>&1 || status=$?

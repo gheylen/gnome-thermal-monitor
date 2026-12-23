@@ -37,10 +37,8 @@ test('an import spread across several lines is found', () => {
     assert.deepEqual(parseImports(source), ['./wide.js']);
 });
 
-// A comment inside an import list is ordinary, and an earlier version of this
-// parser lost the whole statement to one — which is the silent direction: the
-// module it named would then look unneeded and be reported missing, or worse,
-// left out of the package with nothing to notice.
+// A comment inside an import list is ordinary. Losing the statement to one would
+// leave the module it names out of the package with nothing to notice.
 test('a comment inside an import list does not hide the import', () => {
     const cases = [
         "import {\n    a, // don't remove this one\n} from './bar.js';\n",
@@ -170,10 +168,8 @@ test('runtime specifiers are the ones GNOME Shell provides', () => {
 
 // ── The check itself ───────────────────────────────────────────────────────
 //
-// Everything above tests the parser. The function that uses it had never been
-// run against anything but a sound package, so none of its refusals had ever
-// fired — a guard nobody has watched fail is a guard nobody knows works, which
-// is how this repository has been wrong before.
+// Everything above tests the parser. These make each refusal of the function that
+// uses it fire, which a sound package never does.
 
 /** Build a package directory from a `relative path → contents` map. */
 function packageOf(files) {

@@ -59,8 +59,7 @@ test('no i915 card means no components', () => {
 });
 
 test('the card is found under /sys/class/drm, not under the PCI device', () => {
-    // The whole adapter used to look under /sys/bus/pci/devices/…, where i915
-    // publishes none of this.
+    // i915 publishes none of this under /sys/bus/pci/devices/….
     const onPci = fakeSysfs({
         files: filesIn('/sys/bus/pci/devices/0000:00:02.0', {
             gt_cur_freq_mhz: 1000, gt_RP0_freq_mhz: 1300,
@@ -137,8 +136,7 @@ test('the legacy layout reads the gt_ names, also with RP0 capitalised', () => {
     });
 });
 
-// The adapter's own comment used to say i915 publishes no throttle reasons. It
-// publishes nine, on every Gen11+ GT, in the same directory as the frequencies.
+// i915 publishes nine throttle reasons, on every Gen11+ GT, in the same directory as the frequencies.
 test('a PROCHOT reason on a GT reaches CONFIRMED', () => {
     const files = perGt('gt0', {reasons: {throttle_reason_status: 1, throttle_reason_prochot: 1}});
     const [component] = driver.discover(machine(files));

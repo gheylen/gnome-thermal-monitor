@@ -122,9 +122,8 @@ test('a ceiling below RP0 is reported as a software limit, not as heat', () => {
 });
 
 test('a warm CPU does not turn a software ceiling into a thermal verdict', () => {
-    // It used to escalate to HIGH, which is rendered identically to CONFIRMED —
-    // so "somebody capped the GPU and the CPU is warm" painted the same panel
-    // as a hardware PROCHOT.
+    // Somebody capped the GPU and the CPU happens to be warm: two facts that
+    // add up to nothing about the GPU.
     assert.equal(assessGpu(gpu({maxMhz: 1000}), null, hot).level, Confidence.LOW);
     assert.equal(assessGpu(gpu({maxMhz: 1000}), null, cool).level, Confidence.LOW);
 });
@@ -165,8 +164,7 @@ test('a GPU verdict is never MEDIUM', () => {
 });
 
 test('a ceiling one step below RP0 is a limit', () => {
-    // The comparison used to carry a 5 % tolerance, which on a 2050 MHz ceiling
-    // is two 50 MHz steps: a real one-step cap was invisible. Both numbers come
+    // No tolerance: 5 % of a 2050 MHz ceiling is two 50 MHz steps. Both numbers come
     // from the same driver in the same units and both drivers initialise
     // max_freq to exactly rp0, so there is nothing for a tolerance to absorb.
     assert.equal(assessGpu(gpu({maxMhz: RP0 - 50, currentMhz: 1900}), null, cool).summary,

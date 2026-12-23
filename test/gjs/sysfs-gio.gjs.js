@@ -27,9 +27,8 @@ const write = (relative, contents) => {
 
 for (const [relative, contents] of Object.entries(FILES)) write(relative, contents);
 // The driver link resolves, as it does on a real machine: /sys/.../driver
-// always points at a directory that exists. A dangling one is a different thing
-// for Gio to be asked about, and describing a machine that cannot exist is how
-// this project has been wrong before.
+// always points at a directory that exists. A dangling one would describe
+// a machine that cannot exist.
 GLib.mkdir_with_parents(`${root}/drivers/xe`, 0o755);
 GLib.mkdir_with_parents(`${root}/nothing-here`, 0o755);
 for (const [relative, target] of Object.entries(LINKS))

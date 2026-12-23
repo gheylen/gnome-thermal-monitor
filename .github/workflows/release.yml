@@ -54,6 +54,14 @@ jobs:
               ;;
           esac
 
+      # That version's section of the changelog, up to the next one.
+      - name: Extract the release notes
+        run: |
+          awk -v heading="## [${GITHUB_REF_NAME#v}]" \
+            '/^## \[/ { wanted = index($0, heading) == 1; next } wanted' \
+            CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q . "$RUNNER_TEMP/notes.md"
+
       - run: npm ci
       - run: make check
 
@@ -61,4 +69,4 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           files: dist/*.shell-extension.zip
-          generate_release_notes: true
+          body_path: ${{ runner.temp }}/notes.md

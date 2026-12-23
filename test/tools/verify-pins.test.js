@@ -82,8 +82,7 @@ test('one bad pin among good ones still fails the run', () => {
 
 test('a directory with no actions in it fails rather than passing quietly', () => {
     // A check that silently matches nothing enforces nothing. If the workflows
-    // are reformatted out from under the pattern, that is a failure, not a pass
-    // — this repository has shipped a lint rule that matched nothing before.
+    // are reformatted out from under the pattern, that is a failure, not a pass.
     const {status, stdout} = check({'ci.yml': 'name: CI\non: push\n'});
     assert.equal(status, 1, stdout);
     assert.match(stdout, /found no actions/);

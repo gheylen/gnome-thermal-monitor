@@ -50,7 +50,7 @@ The extension needs no root access, runs no other programs, and uses no network.
 
 ## Install
 
-Tested on GNOME Shell 51; 46 to 50 are supported according to their source.
+Tested on GNOME Shell 46, 47, 48, 49, 50 and 51.
 
 Not on extensions.gnome.org yet. From source, with `make` and
 `glib-compile-schemas` installed (`libglib2.0-bin` on Debian and Ubuntu):

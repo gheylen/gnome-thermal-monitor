@@ -86,9 +86,7 @@ test('every build-time tool is exercised by a test too', async () => {
 
 test('nothing is exported that only its own module uses', async () => {
     // A build tool's exports are its interface, and one with no caller is
-    // surface nobody is holding to anything — `tools/mutate.mjs` exported its
-    // suite runner for a while, which read as a supported entry point while
-    // being the default value of a parameter.
+    // surface nobody is holding to anything.
     const paths = [...await files('src/**/*.js'), ...await files('tools/*.mjs')];
     const bodies = await Promise.all(
         [...paths, ...await files('test/**/*.js'), 'extension.js', 'prefs.js']

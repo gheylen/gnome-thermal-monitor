@@ -23,9 +23,8 @@ const sysfs = fakeSysfs({files: prefix(FILES), links: prefix(LINKS)});
 for (const {name, run, expected} of contractCases(ROOT))
     test(`fake: ${name}`, () => assert.deepEqual(run(sysfs), expected));
 
-// A fixture describes bytes on a disk. A number in one is a fixture that has
-// stopped doing that, and it used to surface as `.trim is not a function` from
-// somewhere inside an adapter rather than as the path that is wrong.
+// A fixture describes bytes on a disk. A number in one must
+// be refused by path, not surface as `.trim is not a function` in an adapter.
 test('a fixture holding something that is not text is refused, with the path', () => {
     assert.throws(() => fakeSysfs({files: {'/sys/x/temp1_input': 55_000}}),
         /\/sys\/x\/temp1_input holds a number/);

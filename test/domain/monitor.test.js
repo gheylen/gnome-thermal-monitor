@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The Monitor aggregate — every decision the panel used to make inline.
+// The Monitor aggregate — every decision behind what the panel shows.
 
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -53,10 +53,8 @@ function clock(start = 1000) {
 const monitorOf = (components, options = {}) =>
     new Monitor(components, {now: () => 0, ...options});
 
-// The linger used to run on the wall clock, and a jump across suspend/resume
-// held the panel red indefinitely. Injecting a monotonic clock fixed it — but a
-// `now = Date.now` default would have put the bug one forgotten argument away,
-// which is not a thing this aggregate should be able to do quietly.
+// On a wall clock, a jump across suspend could hold the panel red indefinitely. A
+// `now = Date.now` default would put that bug one forgotten argument away.
 test('a Monitor cannot be built without a clock', () => {
     for (const options of [undefined, {}, {lingerMs: 1000}, {now: 0}, {now: null}])
         assert.throws(() => new Monitor([], options), TypeError,
@@ -500,12 +498,9 @@ test('reassessment does not extend the linger', () => {
     assert.equal(reassessed.level, Confidence.CONFIRMED, 'and the window is still open');
 });
 
-// Not extending it and not noticing it has closed are different things, and this
-// used to conflate them: the deadline was only ever cleared by a poll, so a
-// settings write after the window ran out — a spin button writes one per step —
-// answered CONFIRMED out of a window that had closed. A poll at the same instant
-// would have said LOW. Two answers about one moment is the failure this whole
-// project is built to avoid.
+// Not extending it and not noticing it has closed are different things. A
+// settings write after the window ran out must not answer CONFIRMED where a poll
+// at the same instant would say LOW.
 test('reassessment does not report a linger that has run out', () => {
     const time = clock();
     let throttling = true;

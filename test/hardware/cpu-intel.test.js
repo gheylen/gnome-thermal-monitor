@@ -289,12 +289,9 @@ test('SMT siblings are collapsed to one entry per physical core', () => {
         [0, 10, 20, 30, 40, 50, 60, 70].map(n => [counters(n), counters(n)]));
 });
 
-// The grouping used to be a key composed from `physical_package_id`, `die_id`
-// and `core_id`, all three of which the ABI calls platform-dependent — and
-// which merged two distinct cores whenever a `core_id` repeated across packages
-// or dies, under-counting the "of M" denominator. A sibling list cannot repeat:
-// every list contains the CPU it belongs to, so two lists that differ describe
-// disjoint sets of CPUs.
+// The sibling list is the key. `physical_package_id`, `die_id` and `core_id` are
+// platform-dependent, and a `core_id` can repeat across packages, which would
+// merge two cores. A sibling list cannot repeat: it contains the CPU itself.
 test('CPUs the kernel does not list as siblings are separate cores', () => {
     const files = {};
     for (const cpu of [0, 1, 2]) {
