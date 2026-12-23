@@ -151,15 +151,14 @@ export function describeHeadroom(sensor) {
  * Two questions, kept apart and then combined by taking the worse of them. The
  * hardware knows where it throttles — `tempN_crit` is TjMax on `coretemp`, the
  * HTC trip on `k10temp`, the critical max on `amdgpu` — and headroom below that
- * is a fact. The two settings are a preference: "tell me above 88°C" is a
+ * is a fact. The two custom temperatures are a preference: "tell me above 88°C" is a
  * reasonable thing to want and a meaningless thing to call evidence, because
  * 88 °C is twelve degrees of headroom on one part and two degrees past the trip
  * point on another.
  *
  * So the wording says which of the two spoke. Attributing a level the hardware
  * did not ask for to the person who did is the whole reason both are evaluated
- * rather than one: this project once described a number the user had typed in
- * the language of evidence, and called it "throttle imminent".
+ * rather than one.
  *
  * Every temperature-only rule goes through here, so a `coretemp` core and an
  * `amdgpu` junction channel are judged and worded alike. The caller decides only
@@ -188,8 +187,8 @@ export function assessHeadroom(tightest, preferenceTempC, thresholds) {
             // and it is true whether or not anything is wrong.
             tightest === null ? null : describeHeadroom(tightest),
             !isWorse(user, hardware) ? null
-                : user === Confidence.HIGH ? 'above your critical threshold'
-                    : 'above your warning threshold',
+                : `reached your ${user === Confidence.HIGH
+                    ? thresholds.critC : thresholds.warnC}°C setting`,
         ].filter(Boolean),
     };
 }

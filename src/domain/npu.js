@@ -16,7 +16,7 @@
 // point to measure against.
 //
 // Raising this cap would require a signal the hardware does not currently
-// publish; see BACKLOG.md.
+// publish.
 
 import {Confidence} from './confidence.js';
 // The same band every thermal judgement here uses, and for the same reason:

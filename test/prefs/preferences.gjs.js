@@ -3,18 +3,15 @@
 
 // `prefs.js`, loaded for real, against real libadwaita widgets.
 //
-// This file used to be described as impossible. The backlog said automating it
-// would need "libadwaita, a virtual display, and a stripped copy of prefs.js
-// (its `resource:///` import cannot resolve outside the Extensions
-// application)" — and the last clause was wrong. The Extensions application's
-// own JavaScript ships as a GResource, `org.gnome.Shell.Extensions.src.gresource`,
+// The Extensions application's own JavaScript ships as a GResource,
+// `org.gnome.Shell.Extensions.src.gresource`,
 // and `Gio.resources_register()` makes `resource:///org/gnome/Shell/Extensions/…`
 // resolve in any GJS process. So the real module is imported here, not a copy of
 // it, and `_keepOrdered` is driven through actual `Adw.SpinRow` objects emitting
 // actual `notify::value`.
 //
-// What it verifies is the one piece of behaviour `prefs.js` owns. Everything
-// else in that file binds a row straight to its GSettings key and holds no state.
+// It covers the two orderings `prefs.js` enforces and then the whole window:
+// every row writes its key, stays in range, and can be reset and restored.
 //
 // Not part of `make check`, which must work offline and on a machine with no
 // desktop at all: this needs GNOME Shell's data files installed and a display.
@@ -51,6 +48,7 @@ if (registered === null) {
 const GLib = (await import('gi://GLib')).default;
 const Gtk = (await import('gi://Gtk?version=4.0')).default;
 const Adw = (await import('gi://Adw')).default;
+const GObject = (await import('gi://GObject')).default;
 
 if (!Gtk.init_check()) {
     printerr('no display: run under `xvfb-run -a`, or from a graphical session');
@@ -128,14 +126,54 @@ function ordered(warnC, critC) {
     equal('a critical above the warning moves nothing else', warn.value, 90);
 }
 
-// The adjustment bounds are the schema's, and `test/schema.test.js` holds the
-// constants in prefs.js to it. This checks the widget honours them at all.
 {
     const {warn} = ordered(88, 94);
     warn.value = 400;
     equal('a value above the range is clamped by the adjustment', warn.value, 125);
     warn.value = 0;
     equal('and one below it too', warn.value, 50);
+}
+
+// The whole window, as the Extensions application builds it.
+{
+    const source = Gio.SettingsSchemaSource.new_from_directory('schemas', null, false);
+    const [id] = source.list_schemas(false)[0];
+    const settings = new Gio.Settings({
+        settings_schema: source.lookup(id, false),
+        backend: Gio.memory_settings_backend_new(),
+    });
+    const toasts = [];
+    class Window extends Adw.PreferencesWindow {
+        static { GObject.registerClass(this); }
+        add_toast(toast) { toasts.push(toast); }
+    }
+    const window = new Window();
+    const preferences = Object.create(Preferences.prototype, {getSettings: {value: () => settings}});
+    preferences.fillPreferencesWindow(window);
+
+    /** @returns {Gtk.Widget[]} every widget below `widget`. */
+    const below = widget => {
+        const found = [];
+        for (let child = widget.get_first_child(); child; child = child.get_next_sibling())
+            found.push(child, ...below(child));
+        return found;
+    };
+    const rows = below(window).filter(widget => widget instanceof Adw.PreferencesRow);
+    const row = title => rows.find(candidate => candidate.title === title);
+
+    row('Update Interval').value = 5;
+    equal('a row writes its setting', settings.get_int('poll-interval'), 5);
+    row('Update Interval').value = 9999;
+    equal('and cannot leave the range of the schema', settings.get_int('poll-interval'), 60);
+    row('Notifications').enable_expansion = true;
+    equal('an expander is the switch', settings.get_boolean('notify-on-throttle'), true);
+
+    row('Reset to Defaults').activatable_widget.emit('clicked');
+    equal('reset restores a number', settings.get_int('poll-interval'), 10);
+    equal('and a switch', settings.get_boolean('notify-on-throttle'), false);
+    toasts[0].emit('button-clicked');
+    equal('undo brings the number back', settings.get_int('poll-interval'), 60);
+    equal('and the switch', settings.get_boolean('notify-on-throttle'), true);
 }
 
 finish('prefs');

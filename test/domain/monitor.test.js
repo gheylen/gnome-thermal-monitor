@@ -586,3 +586,30 @@ test('a temperature projection that throws is also reported only on a poll', () 
     monitor.reassess(THRESHOLDS);
     assert.equal(errors.length, 1);
 });
+
+test('the linger can change while running, and zero turns it off', () => {
+    const time = clock();
+    let level = Confidence.CONFIRMED;
+    const monitor = new Monitor([{
+        id: 'cpu', title: 'CPU', read: () => ({}),
+        assess: () => ({level, summary: '', detail: ''}),
+    }], {now: time.now});
+    monitor.lingerMs = 0;
+    assert.equal(monitor.poll(THRESHOLDS).lingerUntilMs, null);
+    level = Confidence.LOW;
+    assert.equal(monitor.poll(THRESHOLDS).level, Confidence.LOW);
+});
+
+test('shortening the linger releases a panel that is already held', () => {
+    const time = clock();
+    let level = Confidence.CONFIRMED;
+    const monitor = new Monitor([{
+        id: 'cpu', title: 'CPU', read: () => ({}),
+        assess: () => ({level, summary: '', detail: ''}),
+    }], {now: time.now, lingerMs: 600_000});
+    monitor.poll(THRESHOLDS);
+    level = Confidence.LOW;
+    assert.equal(monitor.poll(THRESHOLDS).level, Confidence.CONFIRMED);
+    monitor.lingerMs = 0;
+    assert.equal(monitor.reassess(THRESHOLDS).level, Confidence.LOW);
+});

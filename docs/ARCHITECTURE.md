@@ -17,7 +17,7 @@ Everything points inwards. An inner layer never knows what is outside it.
                                      │
                     ┌────────────────▼─────────────────────────┐
                     │  src/presentation.js                     │  wording,
-                    │  badges, CSS classes, panel text         │  glyphs, a11y
+                    │  state names, CSS classes, panel text    │  a11y
                     └────────────────┬─────────────────────────┘
                                      │
                     ┌────────────────▼─────────────────────────┐
@@ -54,6 +54,8 @@ Four consequences, and they are the whole point:
   interpreter (`test/gjs/sysfs-gio.gjs.js`). `test/gjs/stack.gjs.js` additionally
   walks the pure layers on that engine and confirms it accepts both entry
   points, because Node accepting the syntax does not prove SpiderMonkey will.
+- **`extension.js` holds no decisions.** What is left in it, widgets, timers and
+  teardown, runs in a real headless GNOME Shell under `make test-shell`.
 
 Each module is also refused the imports it has no business making, not only the
 runtime ones: `src/presentation.js` may read the domain vocabulary and nothing
@@ -83,7 +85,7 @@ against the working tree rather than the artifact.
 | `src/hardware/*.js` | Discovery and reading for one kernel driver. Owns sysfs paths and nothing else. |
 | `src/hardware/hwmon.js` | The hwmon layout both CPU backends share: find a device by driver name, pair a `tempN_label` with the attributes beside it, convert millidegrees. Knows no chip. |
 | `src/hardware/index.js` | The registry: `DRIVERS` and `CATEGORY_WARNINGS`. |
-| `src/presentation.js` | Badges, CSS class names, the panel label, the accessible name, popup lines, the notification's title and body. |
+| `src/presentation.js` | State names, CSS class names, the panel label, the accessible names, popup rows, the linger note, the notification's title and body. |
 | `src/log.js` | The only module allowed to write to the journal. |
 | `extension.js` | Wires the above together, owns the St widgets and the GLib timers, and draws `Snapshot`s. |
 | `prefs.js` | Binds each settings key to a row. Holds no state. |
@@ -103,7 +105,7 @@ against the working tree rather than the artifact.
    from the *previous* poll — the window advances only after all of them have
    seen it, so no rule can observe a half-advanced state.
 5. The worst level wins. A confirmed throttle sets a linger deadline on a
-   monotonic clock, so brief bursts stay visible for 30 seconds.
+   monotonic clock, so brief bursts stay visible (30 seconds by default).
 6. `extension.js` renders the `Snapshot` and schedules a one-shot timer for the
    linger deadline, so the panel clears promptly rather than at the next poll.
 
@@ -126,8 +128,7 @@ the package sensor and each core's — against that channel's own trip point, an
 the tightest answers; the preference is compared against the package alone,
 because it is a statement about the number on the panel. Both produce a level,
 the worse wins, and the wording attributes a level the hardware did not ask for
-to the person who did. Before this the rule had only the preference, and
-described it in the language of evidence.
+to the person who did.
 
 **Confidence is the ubiquitous language.** The project exists because a
 temperature is not a throttle. Only a hardware counter earns `CONFIRMED`:
@@ -142,19 +143,12 @@ reading of DDD would have the rules emit structured facts and a formatter turn
 them into sentences. For `summary` and `detail` there is one presentation of the
 data and no localisation, so that indirection would buy nothing and cost a
 formatter per verdict shape. `src/presentation.js` owns the presentation
-*technology* — glyphs, CSS class names, layout — and the rules own their
+*technology* — state names, CSS class names — and the rules own their
 sentences.
 
-The exception is `throttlingCount`, and it is instructive. It used to be
-`panelSuffix: ' (3)'` — a rendered string, brackets and all — which meant the
-number had exactly one way to read, and the accessible name shipped without it:
-"(3)" is not something to say aloud, so it was simply dropped. Two audiences is
-the same shape as two languages. The moment a fact needs to read more than one
-way, the rule's job is to state it and presentation's job is to say it, twice.
-That is also the seam a stricter reading of DDD would split along if
-translations ever land — though `BACKLOG.md` argues for injecting a translator
-instead, which reaches the same place without moving every sentence away from
-the reasoning that produced it.
+The exception is `throttlingCount`: a number, not a rendered " (3)", because it is
+written one way on the panel and spoken another by a screen reader. When a fact has
+two audiences, the rule states it and presentation says it, twice.
 
 **The aggregate owns its collaborator contracts.** `Component`, `Context` and
 `Verdict` are typedef'd in `src/domain/monitor.js` rather than in a module of
@@ -165,10 +159,8 @@ one that owns it. `Snapshot` is its output and belongs there for the ordinary
 reason. Nothing imports across at runtime — these are types — so there is no
 cycle to break, only a direction to keep straight.
 
-**The context is a value, not a mutable bag.** An earlier design let components
-write into a shared `context` object during discovery. Components now expose an
-optional `temperatureC(reading)` projection instead, and the Monitor builds the
-context. Nothing mutates anything it does not own.
+**The context is a value, not a mutable bag.** Components expose an optional
+`temperatureC(reading)` projection, and the Monitor builds the context from it. Nothing mutates anything it does not own.
 
 **Nothing in the read path throws.** The port returns `null` and `[]`; the
 adapters return readings full of `null`; the rules answer `UNKNOWN`. The Monitor
@@ -176,15 +168,4 @@ catches anyway, because "must not throw" is a contract and contracts get broken.
 
 ## Adding hardware support
 
-1. Write `src/hardware/<driver>.js` against the `Driver` contract in
-   `src/domain/discovery.js`. It gets a Sysfs port; it must not import `gi://`.
-2. Put the decision logic in `src/domain/`, as a pure
-   `assess(reading, previous, context)` function.
-3. Register the driver in `src/hardware/index.js`, and add a
-   `CATEGORY_WARNINGS` entry if it introduces a new category — omit the entry
-   for hardware that is genuinely optional, so its absence is not reported as a
-   fault.
-4. Give every component a globally unique `id` (`<category>:<driver>[:<index>]`).
-5. Add tests: the rule under `test/domain/`, the adapter under
-   `test/hardware/` using `fakeSysfs`.
-6. Be honest about confidence. `CONFIRMED` means a counter said so.
+See [CONTRIBUTING.md](../CONTRIBUTING.md#adding-hardware-support).

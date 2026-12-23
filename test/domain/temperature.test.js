@@ -93,3 +93,10 @@ test('the target clause says what the platform does about that number', () => {
         'edge at 96°C, 4°C below its throttle point (100°C) '
         + 'and past the 94°C it aims to hold');
 });
+
+test('reaching the target counts, unless the trip point is the target', () => {
+    assert.equal(temperatureLevel(sensor({tempC: 65, targetC: 65})), Confidence.MEDIUM);
+    // A Core Ultra 7 268V publishes both as 100 °C.
+    assert.equal(describeHeadroom(sensor({tempC: 100, targetC: 100})),
+        'At the throttle point (100°C)');
+});

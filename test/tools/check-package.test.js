@@ -282,6 +282,16 @@ test('a package missing a file the extension cannot start without is reported', 
     }
 });
 
+test('an icon the extension names must be packaged, and no other', async () => {
+    const withIcon = {...SOUND,
+        'extension.js': `${SOUND['extension.js']}const icon = 'heat-symbolic.svg';\n`};
+    assert.deepEqual(await problemsFor(withIcon),
+        ['icons/heat-symbolic.svg is missing from the package']);
+    assert.deepEqual(await problemsFor({...withIcon, 'icons/heat-symbolic.svg': '<svg/>'}), []);
+    assert.deepEqual(await problemsFor({...SOUND, 'icons/stray.svg': '<svg/>'}),
+        ['icons/stray.svg is in the package but nothing names it']);
+});
+
 test('several problems are all reported, not just the first', async () => {
     const {['metadata.json']: _m, ...broken} = SOUND;
     const problems = await problemsFor({...broken, 'src/stray.js': 'export const b = 2;\n'});

@@ -6,8 +6,7 @@
 // Node's test runner is not available here, and pulling one in would mean
 // shipping a dependency into the only place this project runs real GJS — the
 // point of which is to be as close to the shell as possible. Twenty lines of
-// TAP-ish output is enough, and both files used to carry their own copy of it,
-// which had already drifted into two spellings of the same assertion.
+// TAP-ish output is enough.
 
 import System from 'system';
 

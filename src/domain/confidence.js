@@ -21,14 +21,14 @@ export const Confidence = Object.freeze({
     CONFIRMED: 'confirmed',
     /**
      * The strongest thing short of a counter. A GPU reporting a thermal limit
-     * asserted; a sensor at or past its own trip point; or a temperature past
-     * the user's critical threshold, which is a preference rather than
-     * evidence and is worded as one.
+     * asserted; a sensor at or past its own trip point; or a custom
+     * temperature the user set, which is a preference rather than evidence and
+     * is worded as one.
      */
     HIGH: 'high',
     /**
      * A measured distance rather than a fact: a sensor within 10 °C of its own
-     * trip point, or a temperature past the user's warning threshold. In
+     * trip point, or a custom temperature the user set. In
      * practice only the CPU reaches it — a GPU publishes no distance to a trip
      * point, so it has nothing to be approaching.
      */

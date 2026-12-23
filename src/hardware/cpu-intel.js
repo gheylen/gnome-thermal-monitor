@@ -10,10 +10,6 @@
 //     Both published per logical CPU but properties of the physical core, and
 //     they move at opposite ends of an episode — see src/domain/cpu.js for why
 //     both are read.  Present from Haswell onwards.
-//   thermal_throttle/core_throttle_max_time_ms    longest single episode
-//     A lifetime figure rather than a delta, so it answers a different question
-//     from the other two: not "is it throttling" but "how bad has it ever got".
-//     The package group carries its own counterpart.
 //   thermal_throttle/package_throttle_count       package TCC events
 //     The package-level counterpart, added by `thermal_throttle_add_dev()` for
 //     any CPU with X86_FEATURE_PTS.  Every CPU holds a copy of one package-scope
@@ -47,13 +43,9 @@ const THERMAL_ROOT = '/sys/class/thermal';
 
 const THROTTLE_COUNT = 'core_throttle_count';
 const THROTTLE_TOTAL_MS = 'core_throttle_total_time_ms';
-// The third number in the same group: the longest single high-to-low episode
-// since boot, written in the same de-assert branch as the total.
-const THROTTLE_MAX_MS = 'core_throttle_max_time_ms';
 // Present alongside the core counters on every CPU with X86_FEATURE_PTS, which
 // is every Intel part this extension targets. Absent otherwise; reads as null.
 const PACKAGE_THROTTLE_COUNT = 'package_throttle_count';
-const PACKAGE_THROTTLE_MAX_MS = 'package_throttle_max_time_ms';
 const PACKAGE_LABEL = 'Package id 0';
 // `create_core_attrs()` labels a core channel "Core N", where N is the core id.
 const CORE_LABEL = /^Core \d+$/;
@@ -102,12 +94,9 @@ function findCoreThrottleGroups(sysfs) {
         // itself is the key. No parsing: two CPUs are in the same core exactly
         // when the kernel gives them the same answer.
         //
-        // This replaced a key composed from `physical_package_id`, `die_id` and
-        // `core_id`, all three of which the ABI documentation calls
-        // platform-dependent identifiers, and which needed a default for the
-        // `die_id` older kernels do not publish — without it two cores on
-        // different dies of one package sharing a `core_id` merged into one
-        // group and under-counted the "of M" denominator.
+        // `physical_package_id`, `die_id` and `core_id` are not a substitute:
+        // the ABI calls all three platform-dependent, and older kernels do not
+        // publish `die_id`, so two cores on different dies could share a key.
         //
         // `thread_siblings_list` is the same file's deprecated name, kept for
         // kernels older than the rename in 5.3.
@@ -242,15 +231,11 @@ function read(sysfs, {coreGroups, cpuDirs, temperaturePath, throttlePointPath, t
         cores: coreGroups.map(siblings => siblings.map(dir => ({
             episodes: sysfs.readInt(`${dir}/${THROTTLE_COUNT}`),
             totalMs: sysfs.readInt(`${dir}/${THROTTLE_TOTAL_MS}`),
-            maxMs: sysfs.readInt(`${dir}/${THROTTLE_MAX_MS}`),
         }))),
         // Flat, and in the order discovery fixed: these are per-CPU copies of a
         // package-scope event, not a per-core signal, so grouping them by core
         // would invite the rule to count them.
         packageEpisodes: cpuDirs.map(dir => sysfs.readInt(`${dir}/${PACKAGE_THROTTLE_COUNT}`)),
-        // The package's own lifetime worst, added to the same group by
-        // `thermal_throttle_add_dev()` beside the counter above.
-        packageMaxMs: cpuDirs.map(dir => sysfs.readInt(`${dir}/${PACKAGE_THROTTLE_MAX_MS}`)),
         packageTempC: degreesAt(sysfs, temperaturePath),
         // Re-read every poll rather than cached at discovery: it is one more
         // read of a value the driver holds in memory, and a cached number that

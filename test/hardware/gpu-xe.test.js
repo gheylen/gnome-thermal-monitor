@@ -87,12 +87,23 @@ test('GTs across multiple tiles are all found, in natural order', () => {
 
 test('a reading carries the frequency shape and the throttle registers', () => {
     const [component] = driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {
-        cur: 1200, max: 1600, rp0: 2100, status: 1, thermal: 1, prochot: 0,
+        act: 1200, max: 1600, rp0: 2100, status: 1, thermal: 1, prochot: 0,
     })));
     assert.deepEqual(component.read(), {
         currentMhz: 1200, maxMhz: 1600, rp0Mhz: 2100, idle: false,
         throttled: 1, thermalReason: 'thermal', prochot: 0,
     });
+});
+
+// `act_freq` is what PCODE granted and `cur_freq` what was asked for. A GPU held
+// back by its firmware is where they differ, so showing the request would report
+// full speed on exactly the machine this extension exists for.
+test('the clock reported is the one granted, not the one requested', () => {
+    const read = over =>
+        driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, over)))[0].read().currentMhz;
+    assert.equal(read({act: 800, cur: 2000}), 800);
+    assert.equal(read({act: 0, cur: 750}), 0, 'a parked GT runs at nothing');
+    assert.equal(read({act: 'garbage', cur: 1500}), 1500, 'the request stands in');
 });
 
 // `xe_gt_throttle.c` picks the attribute group per platform: `cri_throttle_attrs`

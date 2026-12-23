@@ -15,16 +15,17 @@
 //
 // That printout is the point. Run `make test-gjs` on a real laptop and this
 // reports the verdicts the panel would show, from the hardware in front of you.
-// It is the shortest path from "no machine has ever run this" (see BACKLOG.md)
-// to a bug report someone can act on.
+// It is the shortest path to a bug report someone can act on.
+
+import GLib from 'gi://GLib';
 
 import {Confidence} from '../../src/domain/confidence.js';
 import {discoverComponents} from '../../src/domain/discovery.js';
 import {Monitor} from '../../src/domain/monitor.js';
-import {Thresholds} from '../../src/domain/thresholds.js';
+import {NO_THRESHOLDS, Thresholds} from '../../src/domain/thresholds.js';
 import {CATEGORY_WARNINGS, DRIVERS} from '../../src/hardware/index.js';
 import {
-    componentLines, panelAccessibleName, panelLabel, sectionTitle, throttleNotification,
+    componentRow, panelAccessibleName, panelLabel, sectionTitle, throttleNotification,
 } from '../../src/presentation.js';
 import {gioSysfs} from '../../src/sysfs/gio.js';
 import {announce, check, equal, finish} from './harness.js';
@@ -64,11 +65,14 @@ if (discovery !== null) {
     // ── A poll, end to end ─────────────────────────────────────────────────
 
     const monitor = new Monitor(components, {now: () => 0});
-    const thresholds = new Thresholds(88, 94);
+    const thresholds = NO_THRESHOLDS; // the default settings
 
     let snapshot = null;
     try {
         monitor.poll(thresholds);   // prime the delta window
+        // The counters are read as deltas, so two polls with no time between
+        // them could never see one move.
+        GLib.usleep(2_000_000);
         snapshot = monitor.poll(thresholds);
     } catch (error) {
         check('a poll does not throw', false, String(error));
@@ -97,13 +101,14 @@ if (discovery !== null) {
 
         print(`#   panel: ${panelLabel(snapshot)}`);
         print(`#   spoken: ${panelAccessibleName(snapshot)}`);
-        print(`#   would notify: ${notification.title} — ${notification.body}`);
+        if (snapshot.level === Confidence.CONFIRMED)
+            print(`#   would notify: ${notification.title} — ${notification.body}`);
         for (const component of snapshot.components) {
-            const {status, detail} = componentLines(component);
+            const {title, state, reading, detail} = componentRow(component);
             check(`${component.id} produces a level in the vocabulary`,
                 LEVELS.has(component.level), String(component.level));
-            check(`${component.id} produces a non-empty summary`, status.trim().length > 0);
-            print(`#   ${sectionTitle(component.title)}: ${status}${detail ? ` /${detail}` : ''}`);
+            check(`${component.id} produces a non-empty summary`, component.summary.trim().length > 0);
+            print(`#   ${title}: ${[state, reading, detail].filter(Boolean).join(' | ')}`);
         }
 
         // Reassessment must be as safe as a poll: it is what a settings change

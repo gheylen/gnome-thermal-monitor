@@ -103,7 +103,8 @@ function read(sysfs, gt) {
     // The clock the GPU is actually running at: 0 when the engines are parked,
     // and 0 when the device is runtime-suspended, which for our purposes is the
     // same answer arrived at without a wake.
-    const idle = frequency('act') === 0;
+    const actualMhz = frequency('act');
+    const idle = actualMhz === 0;
 
     // `throttle_reason_status` carries `GT0_PERF_LIMIT_REASONS_MASK`, which is
     // 0xde3 — bits 0, 1, 5, 6, 7, 8, 10 and 11, exactly the set the individual
@@ -119,7 +120,9 @@ function read(sysfs, gt) {
     const reason = name => idle || status === 0 ? null : throttleReason(name);
 
     return {
-        currentMhz: frequency('cur'),
+        // `cur` is what the driver asked for; it stands in only when the actual
+        // clock is unreadable.
+        currentMhz: actualMhz ?? frequency('cur'),
         maxMhz: frequency('max'),
         rp0Mhz: frequency('RP0'),
         idle,

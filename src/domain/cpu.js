@@ -19,13 +19,11 @@
 // (The kernel's own `THERM_STATUS_PROCHOT_LOG` on bit 1 is the SDM's "Thermal
 // Status Log", which corroborates the layout.)
 //
-// This is better for us than the name suggested, and the wording says so.  An
-// external PROCHOT# assertion can come from a voltage regulator or a battery
-// current limit and need not be thermal at all; TCC activation is nothing but
-// thermal.  So the user-visible word here is "thermal (TCC)".  The GPU rule
-// keeps saying PROCHOT, because there the flag really is the GPU observing the
-// package PROCHOT signal — the same word, two different facts, and this
-// extension exists to not blur that kind of line.
+// The distinction matters: an external PROCHOT# assertion can come from a
+// voltage regulator or a battery current limit and need not be thermal at all,
+// while TCC activation is nothing but thermal.  So this rule never says PROCHOT.
+// The GPU rule does, because there the flag really is the GPU observing the
+// package PROCHOT signal.
 //
 // Which counter, and why it matters
 // ---------------------------------
@@ -39,9 +37,8 @@
 //
 // So `count` answers "did a thermal assert happen since the previous poll", and
 // `total_time_ms` answers "how much of that interval was spent throttled".
-// Reading only the latter — as this extension first did — reports a throttle
-// once it is already over, and reports nothing at all during a long one, when
-// the accumulator sits still for minutes.
+// Reading only the latter would report a throttle once it is already over, and
+// nothing at all during a long one, when the accumulator sits still for minutes.
 //
 // Neither is a "throttling right now" flag, and there is no sysfs attribute that
 // is.  `count` moves on the assert interrupt and nothing re-increments it while
@@ -92,6 +89,7 @@
 
 import {Confidence} from './confidence.js';
 import {assessHeadroom, tightestSensor} from './temperature.js';
+import {ASSUMED_THRESHOLDS, NO_THRESHOLDS} from './thresholds.js';
 
 /**
  * A throttle episode's length, in the units a person would use for it.
@@ -109,8 +107,6 @@ function formatDuration(ms) {
  * @typedef {object} CpuCounters
  * @property {number|null} episodes   `core_throttle_count`, or null if unreadable.
  * @property {number|null} totalMs    `core_throttle_total_time_ms`, or null.
- * @property {number|null} [maxMs]    `core_throttle_max_time_ms`, or null.
- *   A lifetime figure, not a delta: the longest single episode since boot.
  *
  * @typedef {object} CpuReading
  * @property {CpuCounters[][]} cores
@@ -127,9 +123,6 @@ function formatDuration(ms) {
  * @property {number|null} [targetC]
  *   The package sensor's `tempN_max` — ttarget, the temperature the platform
  *   actively tries to hold below. Null where the part publishes none.
- * @property {(number|null)[]} [packageMaxMs]
- *   `package_throttle_max_time_ms` per logical CPU — the package's own lifetime
- *   worst, copies of one figure exactly as the counter beside it is.
  * @property {(number|null)[]} [packageEpisodes]
  *   `package_throttle_count` as each logical CPU reports it — copies of one
  *   package-scope event, so this is asked "did any advance", never "how many".
@@ -219,65 +212,6 @@ function packageThrottled(current, previous) {
 }
 
 /**
- * The longest single throttle episode this CPU has recorded since boot.
- *
- * `therm_throt.c` keeps `max_time_ms` beside `total_time_ms` and writes both in
- * the same de-assert branch, so it inherits that counter's one bias: an assert
- * the kernel dismissed as a spike — more than 10 °C below the trip point —
- * never sets `last_interrupt_time` and so contributes no duration at all. What
- * it records is therefore the worst *sustained* episode, which is the one worth
- * knowing about.
- *
- * Core and package figures are pooled deliberately. They are two levels of the
- * same event and the question here is neither "which" nor "how many" but simply
- * how long the worst one lasted; taking the larger is the only answer that does
- * not depend on which level happened to catch it. An offline CPU's attributes
- * return an empty string, which the port's strict parser reports as null rather
- * than as zero, so a parked CPU cannot drag the maximum down.
- *
- * @param {CpuReading} reading
- * @returns {number} Milliseconds, or 0 when nothing has been recorded.
- */
-function worstEpisodeMs({cores, packageMaxMs}) {
-    const recorded = [
-        ...cores.flat().map(counters => counters.maxMs),
-        ...packageMaxMs ?? [],
-    ].filter(ms => typeof ms === 'number' && ms > 0);
-
-    return recorded.length > 0 ? Math.max(...recorded) : 0;
-}
-
-/**
- * A confirmed throttle, with the machine's worst episode beside it where one is
- * on record.
- *
- * Only beside a confirmed throttle, and that is the whole of the wording
- * problem. `max_time_ms` is a lifetime figure: on screen while nothing is
- * happening it would read as current state, and a machine that throttled badly
- * three suspends ago would look like a machine throttling now. Next to a
- * throttle the user is already being told about, it answers the question that
- * throttle raises — is this a blip or is the cooling losing? — and answers it
- * about the same hardware, in the same breath.
- *
- * @param {string} summary
- * @param {string} detail
- * @param {number} worstMs
- * @param {{throttlingCount?: number}} [extra]  Merged in last, for the one
- *   caller that can honestly say how many units are throttling.
- * @returns {import('./monitor.js').Verdict}
- */
-function confirmed(summary, detail, worstMs, extra = {}) {
-    return {
-        level: Confidence.CONFIRMED,
-        summary,
-        detail: worstMs > 0
-            ? `${detail}; longest episode since boot ${formatDuration(worstMs)}`
-            : detail,
-        ...extra,
-    };
-}
-
-/**
  * @param {CpuReading|null} reading
  * @param {CpuReading|null|undefined} previous
  * @param {import('./monitor.js').Context} context
@@ -292,31 +226,32 @@ export function assessCpu(reading, previous, {thresholds}) {
     const total = reading.cores.length;
     const {cores, endedMs} = throttlingCores(reading.cores, previous?.cores);
 
-    const worstMs = worstEpisodeMs(reading);
+    const confirmed = {level: Confidence.CONFIRMED, summary};
+    const worstCore = endedMs > 0 ? ` (worst core: ${formatDuration(endedMs)})` : '';
 
     if (cores > 0)
-        return confirmed(summary, `${cores} of ${total} cores throttling — thermal (TCC)`,
-            worstMs, {throttlingCount: cores});
+        return {
+            ...confirmed,
+            detail: `${cores} of ${total} cores throttled since the last check${worstCore}`,
+            throttlingCount: cores,
+        };
 
     // No individual core's sensor tripped, but the package's did.  Same grade of
     // evidence, one event rather than a count — so no panel suffix, because
     // there is no honest number to put in it.
     if (packageThrottled(reading.packageEpisodes, previous?.packageEpisodes))
-        return confirmed(summary, 'CPU package throttling — thermal (TCC)', worstMs);
+        return {...confirmed, detail: `CPU package throttled since the last check${worstCore}`};
 
     // No core entered a throttle, but one banked throttled time: it was
     // throttling until a moment ago, and saying "nominal" now would be as wrong
     // as the other way round.
     //
-    // The wording is careful. `total_time_ms` is an accumulator that the kernel
-    // advances at the de-assert, so this is *how much of the interval the worst
-    // core spent throttled* — under a sustained load that toggles TCC many
-    // times a second, it is the sum of a great many short episodes, not the
-    // length of one. Calling it "throttled for 6 s" would invent a single
-    // six-second episode that never happened.
+    // `total_time_ms` is an accumulator the kernel advances at the de-assert, so
+    // the figure is the time banked by every episode that ended in this interval,
+    // not the length of one.  An episode that began before the last poll banks its
+    // whole length here, so the figure can also exceed the poll interval.
     if (endedMs > 0)
-        return confirmed(summary,
-            `${formatDuration(endedMs)} throttled since the last poll — thermal (TCC)`, worstMs);
+        return {...confirmed, detail: `Throttling ended since the last check${worstCore}`};
 
     // Nothing readable anywhere: no package sensor, and no core channel either.
     // A machine whose package `_input` failed while its cores answered is rare —
@@ -342,6 +277,16 @@ export function assessCpu(reading, previous, {thresholds}) {
     // The panel temperature is what the preference judges — "tell me at 88°C" is
     // a statement about the figure on screen, and applying it to a sensor the
     // user cannot see would turn the indicator amber with no visible cause.
+    if (tightest === null && thresholds === NO_THRESHOLDS)
+        return {level: assumedLevel(tempC), summary, detail:
+            `No throttle point published, so judged by a typical ${ASSUMED_THRESHOLDS.warnC}°C`};
+
     const {level, clauses} = assessHeadroom(tightest, tempC, thresholds);
-    return {level, summary, detail: clauses.join(' — ') || 'Nominal'};
+    return {level, summary, detail: clauses.join(' — ') || 'No throttle point published'};
 }
+
+/** A temperature with neither a throttle point nor a preference to judge it by. */
+const assumedLevel = tempC =>
+    ASSUMED_THRESHOLDS.isCritical(tempC) ? Confidence.HIGH
+        : ASSUMED_THRESHOLDS.isWarm(tempC) ? Confidence.MEDIUM
+            : Confidence.LOW;

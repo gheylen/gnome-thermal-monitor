@@ -118,7 +118,8 @@ function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
     // "gt-c0" or "gt-c6".  Any C6 state means the engine is parked; act_freq 0
     // says the same thing when the idle node is missing.
     const idleStatus = sysfs.readText(idlePath)?.toLowerCase() ?? null;
-    const idle = frequency('act') === 0 || (idleStatus !== null && idleStatus.includes('c6'));
+    const actualMhz = frequency('act');
+    const idle = actualMhz === 0 || (idleStatus !== null && idleStatus.includes('c6'));
 
     const throttleAttribute = name =>
         idle ? null : sysfs.readInt(`${throttleDir}/${name}`);
@@ -137,7 +138,11 @@ function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
     const reason = name => status === 0 ? null : throttleAttribute(`reason_${name}`);
 
     return {
-        currentMhz: frequency('cur'),
+        // `xe_gt_freq.c`: `act_freq` is "the actual resolved frequency decided by
+        // PCODE", `cur_freq` only "the current one requested by GuC PC".  A GPU
+        // being held back is exactly where the two differ, so the request stands
+        // in only when the real clock is unreadable.
+        currentMhz: actualMhz ?? frequency('cur'),
         maxMhz: frequency('max'),
         rp0Mhz: frequency('rp0'),
         idle,

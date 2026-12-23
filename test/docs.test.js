@@ -18,11 +18,11 @@ import {test} from 'node:test';
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const makefile = read('Makefile');
 const DOCS = ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'docs/ARCHITECTURE.md',
-    'docs/HARDWARE-CHECK.md', 'BACKLOG.md', 'SECURITY.md',
+    'docs/HARDWARE-CHECK.md', 'docs/HOW-IT-DECIDES.md', 'BACKLOG.md', 'SECURITY.md',
     '.github/pull_request_template.md'];
 
 /**
- * Names the worked example in the README invents on purpose. A contributor is
+ * Names the worked example in CONTRIBUTING.md invents on purpose. A contributor is
  * told to create these; they are the one kind of path that should not exist.
  */
 const PLACEHOLDERS = new Set(['src/domain/mine.js', 'src/hardware/mine.js']);
@@ -109,16 +109,16 @@ test('the pull-request checklist asks for the gate itself', () => {
         'the checklist should ask for the gate, not for pieces of it');
 });
 
-test('the README lists the whole gate', () => {
+test('CONTRIBUTING.md lists the whole gate', () => {
     // `check`'s prerequisites are what a contributor is promised CI runs. The
-    // README spells them out, and that sentence has gone stale before.
+    // guide spells them out.
     const prerequisites = makefile.match(/^check: (.+)$/m)[1].trim().split(/\s+/);
-    const readme = read('README.md');
-    const sentence = readme.match(/^make check\s+# everything CI runs: (.+)$/m)?.[1];
-    assert.ok(sentence, 'the README still describes `make check`');
+    const guide = read('CONTRIBUTING.md');
+    const sentence = guide.match(/^make check\s+# everything CI runs: (.+)$/m)?.[1];
+    assert.ok(sentence, 'CONTRIBUTING.md still describes `make check`');
     for (const target of prerequisites)
         assert.ok(sentence.includes(target),
-            `\`make check\` runs ${target}; the README's summary omits it: "${sentence}"`);
+            `\`make check\` runs ${target}; CONTRIBUTING.md omits it: "${sentence}"`);
 });
 
 test('every repository file the documentation points at exists', async () => {
@@ -153,4 +153,19 @@ test('the placeholder allowlist stays a list of things that do not exist', () =>
     // a placeholder and starts hiding a path the check should be verifying.
     for (const path of PLACEHOLDERS)
         assert.equal(existsSync(path), false, `${path} exists; drop it from PLACEHOLDERS`);
+});
+
+test('every relative link in the documentation leads somewhere', () => {
+    for (const doc of DOCS) {
+        const base = new URL(`../${doc}`, import.meta.url);
+        const links = [...read(doc).matchAll(/\]\((?!https?:|#)([^)#\s]+)|src="([^"]+)"/g)]
+            .map(match => match[1] ?? match[2]);
+        const broken = links.filter(link => !existsSync(new URL(link, base)));
+        assert.deepEqual(broken, [], `${doc} links to: ${broken.join(', ')}`);
+    }
+});
+
+test('the README names exactly the shell versions the manifest claims', () => {
+    const versions = JSON.parse(read('metadata.json'))['shell-version'];
+    assert.ok(read('README.md').includes(`GNOME Shell ${versions[0]}–${versions.at(-1)}`));
 });

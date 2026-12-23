@@ -1,61 +1,89 @@
 /* SPDX-FileCopyrightText: 2026 G Heylen
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Thermal Throttle Monitor — panel indicator styles.
+ * Each confidence level has one class, used both on the panel button and on the
+ * popup's state labels, so a theme can restyle a level without forking.
  *
- * Colour is applied via per-confidence CSS classes so GNOME Shell
- * themes can override individual levels without touching extension code.
- *
- * #d61f2d and #cd9309 are the same values GNOME Shell itself uses for
- * error and warning states (gnome-shell-dark.css). #e8590c sits between
- * them, for the level that is strong evidence but not proof.
- *
- * The words for them, wherever the project has to name one — the README,
- * prefs.js, the schema descriptions — are red, orange-red and amber, in
- * that order. One vocabulary, because a preference that promises red and
- * delivers orange-red is a promise about the one distinction this
- * extension exists to make.
- *
- * LOW, IDLE, and UNKNOWN use 'color: inherit' — the indicator blends
- * with the panel's own foreground colour when there is nothing to
- * report, matching the appearance of every other panel item.
- *
- * GNOME Shell does not expose semantic colours as CSS custom
- * properties accessible to extensions, so -st-accent-color is not
- * used here (it is the user's brand accent, not a warning signal).
+ * In the panel, only a throttle that a hardware counter confirmed gets a filled
+ * pill. Hot and Warm are inferred and get an outline, so proof and suspicion
+ * differ in shape as well as in colour. The outlined text keeps the panel's own
+ * foreground, because the panel is black in GNOME's dark style and white in its
+ * light one, and no tint is readable on both. test/presentation.test.js computes
+ * the contrast of every pairing here.
  */
 
-.ttm-label {
-    font-size: 11px;
+/* ── Panel ─────────────────────────────────────────────────────────────── */
+
+.ttm-panel {
+    border: 2px solid transparent;
+    border-radius: 99px;
     padding: 0 6px;
 }
 
-/* Proof: a hardware counter said so. GNOME Shell's own error colour. */
-.ttm-confirmed {
-    color: #d61f2d;
+.ttm-panel-icon {
+    icon-size: 1.09em;
+    margin-right: 4px;
 }
 
-/* Strong evidence, short of proof — a GPU reporting a thermal limit asserted, a
- * sensor at or past its own trip point, or a temperature past the user's
- * critical threshold. Deliberately not the same red as CONFIRMED: this extension
- * exists to separate what the hardware reported from what was inferred, and
- * painting both identically gives that away at the last step. Orange-red sits
- * between the warning and error colours, so the ramp still reads
- * worst-to-best. */
-.ttm-high {
-    color: #e8590c;
+.ttm-panel.ttm-confirmed {
+    border-color: #c01c28;
+    background-color: #c01c28;
+    color: #ffffff;
 }
 
-/* Within 10 °C of a trip point, or past the user's warning threshold — matches
- * GNOME Shell's own warning colour. A ceiling somebody set is not this: that is
- * the user's own power policy, and it is LOW. */
-.ttm-medium {
-    color: #cd9309;
+.ttm-panel.ttm-high {
+    border-color: #e66100;
 }
 
-/* Nominal / idle / no data — inherit panel foreground; looks native. */
+.ttm-panel.ttm-medium {
+    border-color: #b58900;
+}
+
+/* ── Popup ─────────────────────────────────────────────────────────────── */
+
+.ttm-popup {
+    width: 25em;
+}
+
+.ttm-title {
+    font-weight: bold;
+}
+
+.ttm-note {
+    font-weight: bold;
+}
+
+.ttm-state {
+    border-radius: 99px;
+    padding: 1px 9px;
+    font-size: 0.9em;
+    font-weight: bold;
+}
+
+.ttm-state.ttm-confirmed {
+    background-color: #c01c28;
+    color: #ffffff;
+}
+
+.ttm-state.ttm-high {
+    background-color: #ff7800;
+    color: #000000;
+}
+
+.ttm-state.ttm-medium {
+    background-color: #f5c211;
+    color: #000000;
+}
+
+/* Nothing to report: the theme's own colours, and no pill to draw the eye. */
 .ttm-low,
 .ttm-idle,
 .ttm-unknown {
-    color: inherit;
+    font-weight: normal;
+}
+
+.ttm-state.ttm-low,
+.ttm-state.ttm-idle,
+.ttm-state.ttm-unknown {
+    padding: 1px 0;
 }

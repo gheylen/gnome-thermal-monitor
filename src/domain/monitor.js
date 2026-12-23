@@ -4,8 +4,8 @@
 // Monitor — the aggregate that turns a set of hardware components into the one
 // thing the panel needs: a Snapshot.
 //
-// Everything the shell adapter used to decide inline lives here instead, so all
-// of it is testable without GNOME: threshold normalisation, package-temperature
+// Every decision lives here rather than in the shell adapter, so all of it is
+// testable without GNOME: threshold normalisation, package-temperature
 // propagation, worst-level selection, the throttle linger, and the notification
 // edge.  The adapter's remaining job is to draw a Snapshot and to schedule the
 // next poll.
@@ -18,20 +18,19 @@
 import {Confidence, isNominal, isThrottling, worstOf} from './confidence.js';
 
 /**
- * How long the panel stays red after the last confirmed throttle event, so a
- * burst shorter than the poll interval cannot flash past unnoticed.
+ * How long the panel stays red after the last confirmed throttle event unless
+ * told otherwise, so a burst shorter than the poll interval is not missed.
  */
 export const LINGER_MS = 30_000;
 
 /**
  * @typedef {object} Verdict          What a rule concludes about one component.
  * @property {import('./confidence.js').Level} level
- * @property {string} summary         Headline, shown beside the badge.
+ * @property {string} summary         Headline, shown beside the title.
  * @property {string} detail          Supporting line; '' to omit.
  * @property {number} [throttlingCount]
- *   How many independent units of this component are confirmed throttling — for
- *   a CPU, physical cores. The panel shows it beside the temperature. A number,
- *   not a rendered string: how it is written is `src/presentation.js`'s to
+ *   How many physical CPU cores are confirmed throttling. Leave it out for
+ *   anything that is not a CPU: it is shown and read out as cores. A number, not a rendered string: how it is written is `src/presentation.js`'s to
  *   decide, and the spoken form differs from the visual one.
  *
  * @typedef {object} Context          Shared inputs handed to every rule.
@@ -81,9 +80,8 @@ const RULE_FAILED = Object.freeze({
  * else is a broken rule.
  *
  * The whole shape is checked, not just the level, because the two strings are
- * what the popup draws: a verdict carrying only a level renders as
- * "████ CONFIRMED   undefined", which reads as a reading rather than as the
- * failure it is. RULE_FAILED says "No data" instead, which is true.
+ * what the popup draws: a verdict carrying only a level shows
+ * "undefined", which reads as a reading rather than as the failure it is. RULE_FAILED says "No data" instead, which is true.
  */
 const isVerdict = value =>
     value !== null && typeof value === 'object'
@@ -96,8 +94,7 @@ export class Monitor {
     #previous = new Map();
     #previousLevel = null;
     #lastPoll = null;
-    #lingerMs;
-    #lingerUntilMs = null;
+    #throttledAtMs = null;
     #now;
     #onError;
 
@@ -105,10 +102,9 @@ export class Monitor {
      * The clock is required, and deliberately has no default.
      *
      * The linger is arithmetic on it, and the only clock that works here is a
-     * monotonic one: a wall clock jumping backwards across suspend/resume used
-     * to hold the panel red indefinitely. `Date.now` is exactly the wrong
-     * answer, so it is not sitting here as the fallback — a caller that forgets
-     * the clock is told, rather than silently getting the old bug back.
+     * monotonic one: a wall clock that jumps backwards across suspend would hold
+     * the panel red indefinitely. A default of `Date.now` would be exactly the
+     * wrong answer, so a caller that forgets the clock is told.
      *
      * @param {Component[]} components
      * @param {object} options
@@ -121,7 +117,8 @@ export class Monitor {
             throw new TypeError('Monitor requires a monotonic clock: {now: () => number}');
         this.#components = Object.freeze([...components]);
         this.#now = now;
-        this.#lingerMs = lingerMs;
+        /** How long a confirmed throttle is held. A change applies at once. */
+        this.lingerMs = lingerMs;
         this.#onError = onError;
     }
 
@@ -212,7 +209,7 @@ export class Monitor {
      * @param {import('./confidence.js').Level} worst
      */
     #openLinger(worst) {
-        if (isThrottling(worst)) this.#lingerUntilMs = this.#now() + this.#lingerMs;
+        if (isThrottling(worst)) this.#throttledAtMs = this.#now();
     }
 
     /**
@@ -230,9 +227,11 @@ export class Monitor {
      * @returns {number|null}
      */
     #linger() {
-        if (this.#lingerUntilMs !== null && this.#now() >= this.#lingerUntilMs)
-            this.#lingerUntilMs = null;
-        return this.#lingerUntilMs;
+        if (this.#throttledAtMs === null) return null;
+        const untilMs = this.#throttledAtMs + this.lingerMs;
+        if (this.#now() < untilMs) return untilMs;
+        this.#throttledAtMs = null;
+        return null;
     }
 
     /**

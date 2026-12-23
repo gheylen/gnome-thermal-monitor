@@ -10,9 +10,6 @@
 // newline makes the next change to that file show as two lines in a diff rather
 // than one. A CRLF in a shipped `.js` reaches SpiderMonkey. Trailing whitespace
 // is invisible until it turns up in a review.
-//
-// `tools/mutants.json` was found without its final newline, having been edited
-// by a script often enough that nobody's editor ever opened it.
 
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -34,7 +31,7 @@ const NOT_OURS = new Set(['node_modules', 'dist', '.git']);
 const GENERATED = new Set(['schemas/gschemas.compiled']);
 
 /**
- * Every regular file in the repository that somebody wrote.
+ * Every regular text file in the repository that somebody wrote.
  *
  * Symlinks are skipped: `CLAUDE.md` points at `AGENTS.md`, and reading it would
  * hold one file to these rules twice while claiming to check two.
@@ -44,7 +41,7 @@ const GENERATED = new Set(['schemas/gschemas.compiled']);
 async function authoredFiles() {
     const found = [];
     for await (const path of glob('**/*', {cwd: root, exclude: name => NOT_OURS.has(name)})) {
-        if (GENERATED.has(path)) continue;
+        if (GENERATED.has(path) || path.endsWith('.png')) continue;
         const stats = await lstat(join(root, path));
         if (stats.isFile()) found.push(path);
     }

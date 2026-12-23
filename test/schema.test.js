@@ -11,60 +11,50 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 
+import {ASSUMED_THRESHOLDS} from '../src/domain/thresholds.js';
+
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const schema = read('schemas/org.gnome.shell.extensions.thermal-throttle-monitor.gschema.xml');
 const prefs = read('prefs.js');
 const metadata = JSON.parse(read('metadata.json'));
 
-/** @returns {{type: string, default: string, min?: string, max?: string}} */
-function key(name) {
-    const block = schema.match(new RegExp(`<key name="${name}"[^>]*>(.*?)</key>`, 's'));
-    assert.ok(block, `schema declares ${name}`);
-    const of = pattern => block[1].match(pattern)?.[1];
-    return {
-        type: schema.match(new RegExp(`<key name="${name}" type="(\\w+)"`))[1],
-        default: of(/<default>(.*?)<\/default>/),
-        min: of(/<range min="(-?\d+)"/),
-        max: of(/<range[^>]*max="(-?\d+)"/),
-    };
-}
+const KEYS = [...schema.matchAll(/<key name="([^"]+)" type="(\w)">(.*?)<\/key>/gs)]
+    .map(([, name, type, body]) => ({name, type, body}));
+const NUMBERS = KEYS.filter(({type}) => type === 'i').map(({name, body}) => ({
+    name,
+    value: Number(body.match(/<default>(-?\d+)</)[1]),
+    min: Number(body.match(/<range min="(-?\d+)"/)?.[1]),
+    max: Number(body.match(/<range[^>]*max="(-?\d+)"/)?.[1]),
+}));
+const number = name => NUMBERS.find(key => key.name === name);
 
-test('every settings key declares a default', () => {
-    for (const name of ['temp-warn', 'temp-crit', 'poll-interval',
-        'hide-when-nominal', 'notify-on-throttle'])
-        assert.ok(key(name).default, `${name} has a default`);
+test('every key has a default, a summary and a description', () => {
+    assert.equal(KEYS.length, schema.match(/<key /g).length, 'every key is recognised');
+    for (const {name, body} of KEYS)
+        for (const element of ['default', 'summary', 'description'])
+            assert.match(body, new RegExp(`<${element}>[^<]+<`), `${name} has a ${element}`);
 });
 
-test('every numeric key is bounded', () => {
-    for (const name of ['temp-warn', 'temp-crit', 'poll-interval']) {
-        const {min, max} = key(name);
-        assert.ok(min && max, `${name} declares a range`);
-        assert.ok(Number(min) < Number(max), `${name} range is ordered`);
-    }
+test('every number is bounded, with its default inside the bounds', () => {
+    // prefs.js builds its rows from these, so a missing range is a broken row.
+    for (const {name, value, min, max} of NUMBERS)
+        assert.ok(min < max && value >= min && value <= max, `${name}: ${value} in ${min}–${max}`);
 });
 
-test('each default sits inside its own range', () => {
-    for (const name of ['temp-warn', 'temp-crit', 'poll-interval']) {
-        const {default: value, min, max} = key(name);
-        assert.ok(Number(value) >= Number(min) && Number(value) <= Number(max),
-            `${name} default ${value} is within ${min}–${max}`);
-    }
+test('the defaults are the temperatures assumed when a CPU publishes none', () => {
+    assert.equal(number('temp-warn').value, ASSUMED_THRESHOLDS.warnC);
+    assert.equal(number('temp-crit').value, ASSUMED_THRESHOLDS.critC);
+    assert.ok(number('temp-warn').value < number('temp-crit').value);
 });
 
-test('the warning default is below the critical default', () => {
-    assert.ok(Number(key('temp-warn').default) < Number(key('temp-crit').default));
-});
-
-test('prefs.js offers exactly the range the schema enforces', () => {
-    // A spin button wider than the schema silently refuses values it displays;
-    // a narrower one hides values the schema would accept.
-    const constant = name => Number(prefs.match(new RegExp(`${name} = (\\d+)`))[1]);
-    assert.equal(constant('TEMP_MIN'), Number(key('temp-warn').min));
-    assert.equal(constant('TEMP_MAX'), Number(key('temp-warn').max));
-    assert.equal(constant('TEMP_MIN'), Number(key('temp-crit').min));
-    assert.equal(constant('TEMP_MAX'), Number(key('temp-crit').max));
-    assert.equal(constant('POLL_MIN'), Number(key('poll-interval').min));
-    assert.equal(constant('POLL_MAX'), Number(key('poll-interval').max));
+test('every key is read by the extension, offered in the preferences and no other is used', () => {
+    const names = KEYS.map(({name}) => name).sort();
+    const read_ = source => [...new Set(source.matchAll(/'([a-z]+(?:-[a-z]+)+)'/g)
+        .map(match => match[1]).filter(name => names.includes(name)))].sort();
+    assert.deepEqual(read_(prefs), names);
+    assert.deepEqual(read_(read('extension.js')), names);
+    const asked = [...read('extension.js').matchAll(/get_(?:int|boolean)\('([^']+)'\)/g)];
+    assert.deepEqual(asked.map(match => match[1]).filter(name => !names.includes(name)), []);
 });
 
 test('metadata points at the schema that is actually shipped', () => {
@@ -78,12 +68,10 @@ test('the extension version is an integer, as extensions.gnome.org requires', ()
 });
 
 test('the temperature range spans the hardware it is compared against', () => {
-    // TjMax runs to 125 °C in coretemp's own table. A range that stopped below
-    // that would leave a user on such a part unable to set a threshold their
-    // CPU can actually reach — and unable to set one it cannot, which is how
-    // the preference is switched off in favour of the throttle point alone.
+    // TjMax runs to 125 °C in coretemp's own table, and a user on such a part
+    // must be able to choose a temperature their CPU can reach.
     const HIGHEST_TJMAX_C = 125;
     for (const name of ['temp-warn', 'temp-crit'])
-        assert.ok(Number(key(name).max) >= HIGHEST_TJMAX_C,
-            `${name} tops out at ${key(name).max}, below TjMax ${HIGHEST_TJMAX_C}`);
+        assert.ok(number(name).max >= HIGHEST_TJMAX_C,
+            `${name} tops out at ${number(name).max}, below TjMax ${HIGHEST_TJMAX_C}`);
 });

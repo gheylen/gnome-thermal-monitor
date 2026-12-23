@@ -39,13 +39,8 @@ const siblings = (cpu, group) => {
     return {[`${CPU_ROOT}/cpu${cpu}/topology/core_cpus_list`]: list};
 };
 
-/**
- * The counter triple as `read()` returns it, for a CPU whose episode count is
- * `n`. `maxMs` defaults to null because `cores()` below describes the two
- * attributes this suite mostly cares about and leaves the lifetime one absent,
- * which is also what an older kernel would do.
- */
-const counters = (episodes, totalMs = 0, maxMs = null) => ({episodes, totalMs, maxMs});
+/** The counter pair as `read()` returns it, for a CPU whose episode count is `n`. */
+const counters = (episodes, totalMs = 0) => ({episodes, totalMs});
 
 const coretemp = (millidegrees, {label = 'Package id 0', index = 1, crit = 100_000} = {}) =>
     filesIn('/sys/class/hwmon/hwmon2', {
@@ -488,33 +483,6 @@ test('the thermal-zone fallback publishes no core channels', () => {
     const reading = discoverOne(files).read();
     assert.deepEqual([reading.packageTempC, reading.throttlePointC, reading.coreTemps],
         [70, null, []]);
-});
-
-// `thermal_throttle_attrs[]` carries `core_throttle_max_time_ms` beside the two
-// counters, and `thermal_throttle_add_dev()` adds `package_throttle_max_time_ms`
-// with the package counter for any CPU with X86_FEATURE_PTS.
-test('the lifetime worst is read for both levels', () => {
-    const files = {};
-    for (const cpu of [0, 1]) {
-        Object.assign(files, filesIn(`${CPU_ROOT}/cpu${cpu}/thermal_throttle`, {
-            [COUNTER]: '4', [TOTAL_MS]: '900',
-            core_throttle_max_time_ms: String(500 + cpu),
-            package_throttle_count: '2',
-            package_throttle_max_time_ms: String(7000 + cpu),
-        }));
-    }
-    const reading = discoverOne(files).read();
-    assert.deepEqual(reading.cores,
-        [[counters(4, 900, 500)], [counters(4, 900, 501)]]);
-    assert.deepEqual(reading.packageMaxMs, [7000, 7001]);
-});
-
-// Pre-Haswell, or a kernel without X86_FEATURE_PTS: absent reads as null, which
-// the rule skips rather than reporting as a zero-length worst episode.
-test('a kernel publishing neither figure reports null, not zero', () => {
-    const reading = discoverOne(cores([3, 4])).read();
-    assert.deepEqual(reading.cores.flat().map(c => c.maxMs), [null, null]);
-    assert.deepEqual(reading.packageMaxMs, [null, null]);
 });
 
 // `create_core_attrs()` builds `_max` from the same `temp_data` as `_input` and

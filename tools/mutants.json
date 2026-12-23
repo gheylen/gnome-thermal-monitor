@@ -1,5 +1,20 @@
 [
   {
+    "file": "src/domain/confidence.js",
+    "from": "// Confidence — the ubiquitous language of this extension.",
+    "to": "// Confidence, the ubiquitous language of this extension.",
+    "describes": "Control: a comment reworded, under Node",
+    "control": true
+  },
+  {
+    "file": "src/sysfs/gio.js",
+    "from": "// SPDX-License-Identifier: GPL-2.0-or-later",
+    "to": "// SPDX-License-Identifier: GPL-2.0-or-later.",
+    "describes": "Control: a comment reworded, under GJS",
+    "suite": "gjs",
+    "control": true
+  },
+  {
     "file": "src/domain/cpu.js",
     "from": "const advanced = (now, before) => now !== null && before !== null && now > before;",
     "to": "const advanced = (now, before) => now !== null && before !== null && now >= before;",
@@ -216,36 +231,6 @@
     "describes": "Intel CPU: the trip point read as the thermal target"
   },
   {
-    "file": "src/domain/cpu.js",
-    "from": "    ].filter(ms => typeof ms === 'number' && ms > 0);",
-    "to": "        .filter(ms => typeof ms === 'number');",
-    "describes": "CPU: an unreadable worst episode counted as zero"
-  },
-  {
-    "file": "src/domain/cpu.js",
-    "from": "    return recorded.length > 0 ? Math.max(...recorded) : 0;",
-    "to": "    return recorded.length > 0 ? Math.min(...recorded) : 0;",
-    "describes": "CPU: the shortest recorded episode reported as the worst"
-  },
-  {
-    "file": "src/domain/cpu.js",
-    "from": "        ...packageMaxMs ?? [],",
-    "to": "",
-    "describes": "CPU: the package's own worst episode ignored"
-  },
-  {
-    "file": "src/domain/cpu.js",
-    "from": "        detail: worstMs > 0",
-    "to": "        detail: worstMs >= 0",
-    "describes": "CPU: a machine with no history told it has a zero-length one"
-  },
-  {
-    "file": "src/hardware/cpu-intel.js",
-    "from": "            maxMs: sysfs.readInt(`${dir}/${THROTTLE_MAX_MS}`),",
-    "to": "            maxMs: sysfs.readInt(`${dir}/${THROTTLE_TOTAL_MS}`),",
-    "describes": "Intel CPU: the accumulated total read as the worst single episode"
-  },
-  {
     "file": "src/domain/monitor.js",
     "from": "            throttlingCount: verdicts.find(verdict =>\n                isThrottling(verdict.level) && verdict.throttlingCount > 0)",
     "to": "            throttlingCount: verdicts.find(verdict =>\n                verdict.throttlingCount > 0)",
@@ -421,14 +406,14 @@
   },
   {
     "file": "src/domain/monitor.js",
-    "from": "if (isThrottling(worst)) this.#lingerUntilMs = this.#now() + this.#lingerMs;",
-    "to": "if (isThrottling(worst)) this.#lingerUntilMs = this.#now();",
+    "from": "this.#throttledAtMs + this.lingerMs;",
+    "to": "this.#throttledAtMs;",
     "describes": "Monitor: linger window collapsed"
   },
   {
     "file": "src/domain/monitor.js",
-    "from": "this.#now() >= this.#lingerUntilMs",
-    "to": "this.#now() > this.#lingerUntilMs + 1e9",
+    "from": "if (this.#now() < untilMs) return",
+    "to": "if (this.#now() < untilMs + 1e9) return",
     "describes": "Monitor: linger never expires"
   },
   {
@@ -470,7 +455,7 @@
   {
     "file": "src/domain/monitor.js",
     "from": "        const assessed = this.#assessAll(readings, previous, thresholds, undefined);\n",
-    "to": "        const assessed = this.#assessAll(readings, previous, thresholds, undefined);\n        this.#advanceLinger(assessed.worst);\n",
+    "to": "        const assessed = this.#assessAll(readings, previous, thresholds, undefined);\n        this.#openLinger(assessed.worst);\n",
     "describes": "Monitor: reassess advances the linger clock"
   },
   {
@@ -589,7 +574,7 @@
   },
   {
     "file": "src/domain/cpu.js",
-    "from": "    if (packageThrottled(reading.packageEpisodes, previous?.packageEpisodes))\n        return confirmed(summary, 'CPU package throttling — thermal (TCC)', worstMs);\n",
+    "from": "    if (packageThrottled(reading.packageEpisodes, previous?.packageEpisodes))\n        return {...confirmed, detail: `CPU package throttled since the last check${worstCore}`};\n",
     "to": "",
     "describes": "CPU package: the package signal is dropped entirely"
   },
@@ -691,8 +676,8 @@
   },
   {
     "file": "src/domain/cpu.js",
-    "from": "            worstMs, {throttlingCount: cores});",
-    "to": "            worstMs, {throttlingCount: 1});",
+    "from": "            throttlingCount: cores,",
+    "to": "            throttlingCount: 1,",
     "describes": "CPU: the panel count is not the number of cores"
   },
   {
@@ -703,7 +688,7 @@
   },
   {
     "file": "src/presentation.js",
-    "from": "    const count = throttlingCount\n        ? `, ${throttlingCount} core${throttlingCount === 1 ? '' : 's'} throttling`\n        : '';",
+    "from": "    const count = throttlingCount\n        ? `, ${throttlingCount} core${throttlingCount === 1 ? '' : 's'} throttled`\n        : '';",
     "to": "    const count = '';",
     "describes": "Presentation: the core count is shown but never spoken"
   },
@@ -983,7 +968,7 @@
   },
   {
     "file": "src/presentation.js",
-    "from": "    if (foundNothing(snapshot)) return `${glyph} ${NOTHING_TO_REPORT}`;",
+    "from": "    if (foundNothing(snapshot)) return NOTHING_TO_REPORT;",
     "to": "",
     "describes": "Presentation: no hardware is reported as an unread sensor"
   },
@@ -1052,5 +1037,95 @@
     "from": "        if (ENTRY_POINTS.includes(name)) continue;",
     "to": "        if (true) continue;",
     "describes": "check-package: an inverted import is not checked in the artifact"
+  },
+  {
+    "file": "src/domain/cpu.js",
+    "from": "const worstCore = endedMs > 0 ? ",
+    "to": "const worstCore = endedMs >= 0 ? ",
+    "describes": "CPU: a throttle with no banked time claims \"0 ms\""
+  },
+  {
+    "file": "src/hardware/gpu-xe.js",
+    "from": "currentMhz: actualMhz ?? frequency('cur'),",
+    "to": "currentMhz: frequency('cur'),",
+    "describes": "Xe: the requested clock shown as the actual one"
+  },
+  {
+    "file": "src/hardware/gpu-xe.js",
+    "from": "currentMhz: actualMhz ?? frequency('cur'),",
+    "to": "currentMhz: actualMhz,",
+    "describes": "Xe: no fallback when the actual clock is unreadable"
+  },
+  {
+    "file": "src/hardware/gpu-i915.js",
+    "from": "currentMhz: actualMhz ?? frequency('cur'),",
+    "to": "currentMhz: frequency('cur'),",
+    "describes": "i915: the requested clock shown as the actual one"
+  },
+  {
+    "file": "src/hardware/gpu-i915.js",
+    "from": "currentMhz: actualMhz ?? frequency('cur'),",
+    "to": "currentMhz: actualMhz,",
+    "describes": "i915: no fallback when the actual clock is unreadable"
+  },
+  {
+    "file": "src/presentation.js",
+    "from": "    && !components.some(component => isThrottling(component.level));",
+    "to": ";",
+    "describes": "Presentation: a live throttle described as already over"
+  },
+  {
+    "file": "src/presentation.js",
+    "from": "    isLingering(snapshot) ? 'Throttled moments ago, now recovered' : '';",
+    "to": "    '';",
+    "describes": "Presentation: a lingering red panel goes unexplained"
+  },
+  {
+    "file": "src/presentation.js",
+    "from": "    const reading = summary === state ? '' : summary;",
+    "to": "    const reading = summary;",
+    "describes": "Presentation: \"Idle\" shown twice in one row"
+  },
+  {
+    "file": "src/presentation.js",
+    "from": "    [Confidence.HIGH]:      'Hot',",
+    "to": "    [Confidence.HIGH]:      'Throttling',",
+    "describes": "Presentation: an inferred level called throttling"
+  },
+  {
+    "file": "src/presentation.js",
+    "from": "new Set([Confidence.CONFIRMED, Confidence.HIGH])",
+    "to": "new Set([Confidence.CONFIRMED])",
+    "describes": "Presentation: a thermal limit no longer raises the warning sign"
+  },
+  {
+    "file": "src/domain/thresholds.js",
+    "from": "new Thresholds(Infinity, Infinity)",
+    "to": "new Thresholds(88, 94)",
+    "describes": "Thresholds: a fixed temperature warns by default"
+  },
+  {
+    "file": "src/domain/temperature.js",
+    "from": "? thresholds.critC : thresholds.warnC",
+    "to": "? thresholds.warnC : thresholds.critC",
+    "describes": "Temperature: the wrong setting named as the one reached"
+  },
+  {
+    "file": "src/presentation.js",
+    "from": "nowMs - lastNotifiedMs >= intervalMs",
+    "to": "nowMs - lastNotifiedMs > 0",
+    "describes": "Notification: the minimum interval ignored"
+  },
+  {
+    "file": "src/presentation.js",
+    "from": "    if (!showTemperature) return '';\n",
+    "to": "",
+    "describes": "Panel: the temperature shown when switched off"
+  },
+  {
+    "file": "src/domain/cpu.js",
+    "from": "    if (tightest === null && thresholds === NO_THRESHOLDS)\n",
+    "to": "    if (false)\n",
+    "describes": "CPU: no warning at all where no throttle point is published"
   }
 ]

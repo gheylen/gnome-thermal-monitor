@@ -5,10 +5,10 @@ EXT_DIR := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
 # Everything the extension needs at runtime.  `make pack` verifies the result
 # with tools/check-package.mjs, which fails if a module the entry points import
 # is missing, if anything unreferenced crept in, or if the layering is broken.
-SOURCES := src/ schemas/ extension.js prefs.js stylesheet.css metadata.json LICENSE
+SOURCES := src/ schemas/ icons/ extension.js prefs.js stylesheet.css metadata.json LICENSE
 
 .DEFAULT_GOAL := check
-.PHONY: all help check lint test test-gjs test-prefs schema pack pins mutate verify-pins \
+.PHONY: all help check lint test test-gjs test-prefs test-shell schema pack pins mutate verify-pins \
 	install uninstall clean
 
 all: pack
@@ -52,9 +52,17 @@ test-gjs:
 # GResource that any GJS process can register.  Needs gnome-shell's data files,
 # libadwaita's typelib, and a display; on a GNOME desktop all three are already
 # there.  Elsewhere: `xvfb-run -a make test-prefs`.
-test-prefs:
+test-prefs: schema
 	GI_TYPELIB_PATH="$${GI_TYPELIB_PATH}:/usr/lib/gnome-shell/girepository-1.0" \
-		gjs -m test/prefs/keep-ordered.gjs.js
+		gjs -m test/prefs/preferences.gjs.js
+
+## test-shell Drive extension.js in a real, headless GNOME Shell (needs GNOME; no display).
+#
+# Isolated from the session it is run in; see test/shell/run.sh.  Not part of
+# `check`, which must work on a machine with no desktop installed.  Leaves a
+# screenshot of every state in dist/shell/.
+test-shell:
+	sh test/shell/run.sh
 
 ## schema   Compile and validate the GSettings schema.
 schema:
@@ -67,8 +75,8 @@ schema:
 # guidelines ask submissions not to carry files they do not need to function.
 # The .gschema.xml source is required and is included.
 pack: schema
-	@rm -rf dist
 	@mkdir -p dist
+	@rm -f $(ZIP)
 	zip -q -r $(ZIP) $(SOURCES) -x 'schemas/gschemas.compiled'
 	@# Check the artifact itself, not the working tree: SOURCES is maintained by
 	@# hand, so a new top-level module can be imported and never packaged — and

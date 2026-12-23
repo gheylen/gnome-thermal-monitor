@@ -119,7 +119,7 @@ test('the per-GT layout is discovered, one component per GT', () => {
 });
 
 test('the per-GT layout reads the rps_ names, with RP0 capitalised', () => {
-    const [component] = driver.discover(machine(perGt('gt0', {cur: 900, max: 1100, rp0: 1300})));
+    const [component] = driver.discover(machine(perGt('gt0', {act: 900, max: 1100, rp0: 1300})));
     assert.deepEqual(component.read(), {
         currentMhz: 900, maxMhz: 1100, rp0Mhz: 1300, idle: false,
         // `throttle_reason_status` is 0, which is the same register read saying
@@ -130,7 +130,7 @@ test('the per-GT layout reads the rps_ names, with RP0 capitalised', () => {
 });
 
 test('the legacy layout reads the gt_ names, also with RP0 capitalised', () => {
-    const [component] = driver.discover(machine(legacy({cur: 800, max: 1200, rp0: 1350})));
+    const [component] = driver.discover(machine(legacy({act: 800, max: 1200, rp0: 1350})));
     assert.deepEqual(component.read(), {
         currentMhz: 800, maxMhz: 1200, rp0Mhz: 1350, idle: false,
         throttled: null, thermalReason: null, prochot: null,
@@ -173,14 +173,14 @@ test('every thermal reason i915 publishes is named, and no power limit is', () =
 
 test('the reason the hardware gave is the reason the user is shown', () => {
     const files = perGt('gt0', {
-        cur: 900, rp0: 1300,
+        act: 900, rp0: 1300,
         reasons: {throttle_reason_status: 1, throttle_reason_ratl: 1},
     });
     const [component] = driver.discover(machine(files));
     const verdict = component.assess(component.read(), null,
         {packageTempC: 50, thresholds: new Thresholds(85, 95)});
     assert.deepEqual([verdict.level, verdict.summary, verdict.detail], [
-        Confidence.HIGH, 'Throttled', '900 / 1300 MHz — thermal (running average limit)']);
+        Confidence.HIGH, 'Thermal limit', '900 / 1300 MHz — thermal (running average limit)']);
 });
 
 test('a GT with no reason files reads them as absent, not as zero', () => {
@@ -345,4 +345,10 @@ test('a GT that is limited has every reason read, so the cause can be named', ()
     driver.discover(sysfs)[0].read();
     for (const name of ['thermal', 'ratl', 'vr_thermalert', 'prochot'])
         assert.ok(read.some(path => path.endsWith(`throttle_reason_${name}`)), name);
+});
+
+test('the clock reported is the one granted, not the one requested', () => {
+    const read = over => driver.discover(machine(perGt('gt0', over)))[0].read().currentMhz;
+    assert.equal(read({act: 600, cur: 1300}), 600);
+    assert.equal(read({act: 'garbage', cur: 900}), 900, 'the request stands in');
 });

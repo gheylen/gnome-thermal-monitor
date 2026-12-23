@@ -94,11 +94,11 @@ test('the worse of hardware and preference wins, as everywhere else here', () =>
 test('a level the hardware did not ask for is attributed to the user', () => {
     const cool = reading([sensor('edge', 90, 130)]);
     assert.match(assessGpuTemperature(cool, null, context).detail,
-        /— above your warning threshold\b/);
+        /— reached your 88°C setting\b/);
 
     const hot = reading([sensor('edge', 96, 130)]);
     assert.match(assessGpuTemperature(hot, null, context).detail,
-        /— above your critical threshold\b/);
+        /— reached your 94°C setting\b/);
 
     // And says nothing when the hardware is the one talking.
     const near = reading([sensor('edge', 95, 100)]);

@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {Thresholds} from '../../src/domain/thresholds.js';
+import {NO_THRESHOLDS, Thresholds} from '../../src/domain/thresholds.js';
 
 test('a sensible pair is kept as given', () => {
     const thresholds = new Thresholds(88, 94);
@@ -57,4 +57,9 @@ test('a constructed pair cannot be reshaped afterwards', () => {
     const thresholds = new Thresholds(88, 94);
     assert.ok(Object.isFrozen(thresholds));
     assert.throws(() => { thresholds.warnC = 10; }, TypeError);
+});
+
+test('without a preference no temperature is warm', () => {
+    assert.equal(NO_THRESHOLDS.isWarm(1000), false);
+    assert.equal(NO_THRESHOLDS.isCritical(1000), false);
 });

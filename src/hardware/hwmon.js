@@ -43,10 +43,7 @@ export function devicesNamed(sysfs, name) {
  *
  * Restricted to `tempN` on purpose. `Documentation/hwmon/sysfs-interface` gives
  * every sensor kind the same `_label` suffix, and `amdgpu` publishes a
- * `freq1_label` reading "sclk" — which an earlier version of this returned as a
- * temperature channel with a perfectly readable `freq1_input` behind it. Both
- * CPU drivers happen to label temperatures and nothing else, so the mistake was
- * invisible until a third caller arrived.
+ * `freq1_label` reading "sclk", with a perfectly readable `freq1_input` behind it.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {string} device

@@ -7,17 +7,19 @@ read from kernel hardware counters rather than inferred from temperature.
 
 Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) first — it is short, and the
 layering it describes is enforced by the linter, so working against it will fail
-CI. [`BACKLOG.md`](BACKLOG.md) files everything review has turned up under three
-headings — what the kernel passes left open, what is worth doing, and what was
-decided against. Check which heading an idea is already under before starting it.
+CI. [`docs/HOW-IT-DECIDES.md`](docs/HOW-IT-DECIDES.md) says which counters are read
+and what they prove. [`BACKLOG.md`](BACKLOG.md) has two headings: what is worth
+doing, and what was decided against. Check whether an idea is already there before
+starting it.
 
 ```
 extension.js  prefs.js      GNOME Shell adapters (St, GLib, GSettings)
-src/presentation.js         glyphs, CSS classes, wording — pure
+src/presentation.js         state names, CSS classes, wording — pure
 src/domain/                 rules and the Monitor aggregate — pure
 src/hardware/               one adapter per kernel driver
 src/sysfs/                  the Sysfs port and its Gio implementation
 test/                       *.test.js run under Node; *.gjs.js run under gjs
+icons/                      the one icon the shell's theme lacks
 tools/                      build-time checks and the mutation suite; never shipped
 ```
 
@@ -29,6 +31,7 @@ make check        # everything CI runs: lint, test, test-gjs, pins, schema, pack
 make test         # Node tests only — fast, no GJS needed
 make test-gjs     # the Gio sysfs adapter, under a real GJS runtime
 make test-prefs   # prefs.js against real libadwaita (needs GNOME + a display)
+make test-shell   # extension.js in a headless GNOME Shell (needs GNOME)
 make install      # symlink into ~/.local/share/gnome-shell/extensions
 make mutate       # break the code on purpose; every mutant must fail a test
 make verify-pins  # resolve every pinned Action SHA upstream (needs network)
@@ -62,10 +65,12 @@ catching — everything is internally consistent right up until it meets a kerne
   same mistake one layer down would invalidate every hardware test at once.
 - **A check that matches nothing.** `resource://*` never matched, because `*`
   does not cross a `/`, so a layering rule lint-passed for months while
-  enforcing nothing. The mutation runner's first draft reported every mutant
-  killed because the tests never ran in its workspace. **A guard needs a test
+  enforcing nothing. The mutation runner twice reported every mutant
+  killed: first because the tests never ran in its workspace, then because one of
+  them looked for the very text a mutant replaces. **A guard needs a test
   that makes it fire**, which is why `test/architecture.test.js` lints
-  deliberate violations and `make mutate` fails on a stale anchor.
+  deliberate violations and `make mutate` fails on a stale anchor, or when
+  a control that changes nothing is killed.
 - **Prose asserting more than the code knows.** The CPU detail line said
   "throttle imminent" at a number the user had typed; the changelog claimed an
   xe power fix that could not work. **If a sentence makes a claim about
@@ -83,8 +88,8 @@ catching — everything is internally consistent right up until it meets a kerne
   to 125 °C across the parts `coretemp` knows about, so the CPU rule measures
   headroom below `tempN_crit` rather than against an absolute number — on every
   channel the driver publishes, each against its own `_crit`, never one sensor's
-  reading against another's trip point. The two user settings are a preference
-  layered on top; the wording says which of the two raised a level.
+  reading against another's trip point. The two custom temperatures, off by default,
+  are a preference layered on top; the wording says which of the two raised a level.
 - **The domain and the hardware adapters must not import `gi://`.** They receive
   a Sysfs port. `eslint.config.js` enforces this.
 - **Only `src/log.js` may call `console`.** Also enforced.
@@ -148,13 +153,21 @@ not to work the first time someone looked. If you add one, add the cases that
 make it say no.
 
 `prefs.js` has a suite of its own, `make test-prefs`, which imports the real
-module and drives `_keepOrdered` through actual `Adw.SpinRow` objects. It is not
+module and drives the whole window through actual libadwaita widgets. It is not
 in `check` because it needs GNOME Shell's data files and a display; CI runs it
 in a separate job, and on a GNOME desktop it just works. What makes it possible
 is that the Extensions application ships its JavaScript as a GResource, so
 `resource:///org/gnome/Shell/Extensions/…` resolves in any GJS process once
 `Gio.resources_register()` has loaded it. The shell's own `js/ui/` is not
-packaged that way, which is why `extension.js` stays parse-checked.
+packaged that way, so `extension.js` needs a running shell.
+
+`make test-shell` gives it one: a headless GNOME Shell with its own home and
+buses, isolated from the session it is started from. `test/shell/probe/` runs
+inside it, drives the real extension and saves a screenshot of every state in
+`dist/shell/`. **Run it after any change to `extension.js` or `stylesheet.css`, and
+look at the pictures**: a wrong colour or a clipped row throws no error. It runs
+the installed shell only, so check any new St, Clutter or `js/ui/` API against the
+source of the oldest version in `metadata.json`.
 
 The Gio adapter is the only module Node cannot reach; its test lives in
 `test/gjs/` and runs under `gjs`. `test/gjs/stack.gjs.js` runs the pure layers
@@ -163,9 +176,8 @@ syntax the shell rejects would otherwise reach users unchecked.
 
 `test/gjs/smoke.gjs.js` is the only test that substitutes nothing: the real
 registry, the real port, and whatever `/sys` the machine running it has. It can
-therefore assert only what holds on any machine, and prints what it found. On
-hardware that output is the closest thing this project has to evidence — see the
-standing entry in `BACKLOG.md`.
+therefore assert only what holds on any machine, and prints what it found. A run on
+new hardware belongs in the table in `docs/HOW-IT-DECIDES.md`.
 
 ## Releasing
 
@@ -179,10 +191,9 @@ refuses one whose changelog heading is missing or still says "unreleased" — a
 published extensions.gnome.org version cannot be taken back, and the release
 notes are the only thing a user reads before upgrading.
 
-A green gate is not a reason to tag. `extension.js` and `prefs.js` are only
-parse-checked, and no automated check here has ever run against silicon that
-throttles — see [`docs/HARDWARE-CHECK.md`](docs/HARDWARE-CHECK.md) for the pass
-to make on a real machine first, and what it can and cannot establish.
+A green gate is not a reason to tag. `make check` never loads `extension.js` and
+never sees hardware: run `make test-shell` and the pass in
+[`docs/HARDWARE-CHECK.md`](docs/HARDWARE-CHECK.md) first.
 
 ## What this project will not do
 

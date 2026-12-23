@@ -9,33 +9,29 @@ import {test} from 'node:test';
 
 import {Confidence} from '../src/domain/confidence.js';
 import {
-    BADGES, STYLE_CLASSES, badgeFor, componentLines, panelAccessibleName,
-    panelLabel, sectionTitle, styleClassFor, throttleNotification, truncate,
+    STATES, STYLE_CLASSES, componentRow, isAlert, lingerNote, notificationDue,
+    panelAccessibleName, panelLabel, sectionTitle, stateFor, styleClassFor,
+    throttleNotification, truncate,
 } from '../src/presentation.js';
 
 const ALL_LEVELS = Object.values(Confidence);
 const snapshot = (over = {}) =>
     ({level: Confidence.LOW, temperatureC: 72, throttlingCount: null, ...over});
 
-test('every level has a badge and a style class', () => {
-    for (const level of ALL_LEVELS) {
-        assert.ok(BADGES[level]?.length > 0, `badge for ${level}`);
-        assert.match(STYLE_CLASSES[level], /^ttm-/, `class for ${level}`);
+test('every level has a distinct state name and style class', () => {
+    for (const table of [STATES, STYLE_CLASSES]) {
+        assert.deepEqual(Object.keys(table).sort(), [...ALL_LEVELS].sort());
+        assert.equal(new Set(Object.values(table)).size, ALL_LEVELS.length);
     }
-    assert.equal(Object.keys(BADGES).length, ALL_LEVELS.length);
-    assert.equal(new Set(Object.values(STYLE_CLASSES)).size, ALL_LEVELS.length);
 });
 
-test('the badge ramp reads as a confidence scale without relying on colour', () => {
-    const filled = level => (BADGES[level].match(/█/g) ?? []).length;
-    assert.deepEqual(
-        [Confidence.CONFIRMED, Confidence.HIGH, Confidence.MEDIUM, Confidence.LOW, Confidence.IDLE]
-            .map(filled),
-        [4, 3, 2, 1, 0]);
+test('only the level a hardware counter earns is called throttled', () => {
+    const throttled = ALL_LEVELS.filter(level => /throttl/i.test(stateFor(level)));
+    assert.deepEqual(throttled, [Confidence.CONFIRMED]);
 });
 
 test('an unrecognised level degrades to the unknown presentation', () => {
-    assert.equal(badgeFor('nonsense'), BADGES[Confidence.UNKNOWN]);
+    assert.equal(stateFor('nonsense'), STATES[Confidence.UNKNOWN]);
     assert.equal(styleClassFor('nonsense'), STYLE_CLASSES[Confidence.UNKNOWN]);
 });
 
@@ -45,27 +41,26 @@ test('the stylesheet defines every class the presentation can emit', () => {
         assert.match(stylesheet, new RegExp(`\\.${className}\\b`), `${className} is styled`);
 });
 
-test('the panel label shows the state glyph, the temperature and the core count', () => {
-    assert.equal(panelLabel(snapshot()), '● 72°C');
+test('the panel label shows the temperature and the core count', () => {
+    assert.equal(panelLabel(snapshot()), '72°C');
     assert.equal(panelLabel(snapshot({level: Confidence.CONFIRMED, temperatureC: 92, throttlingCount: 3})),
-        '⚠ 92°C (3)');
+        '92°C (3)');
 });
 
-test('the alert glyph marks exactly the levels worth looking at', () => {
-    const alerting = ALL_LEVELS.filter(level => panelLabel(snapshot({level})).startsWith('⚠'));
-    assert.deepEqual(alerting.sort(), ['confirmed', 'high']);
+test('the warning sign marks exactly the levels worth looking at', () => {
+    assert.deepEqual(ALL_LEVELS.filter(isAlert).sort(), ['confirmed', 'high']);
 });
 
 test('a missing temperature is shown as unknown, not as zero', () => {
-    assert.equal(panelLabel(snapshot({temperatureC: null})), '● ?°C');
-    assert.equal(panelLabel(snapshot({temperatureC: 0})), '● 0°C');
+    assert.equal(panelLabel(snapshot({temperatureC: null})), '?°C');
+    assert.equal(panelLabel(snapshot({temperatureC: 0})), '0°C');
 });
 
 test('the accessible name speaks the state that the glyph and colour show', () => {
     assert.equal(panelAccessibleName(snapshot({level: Confidence.CONFIRMED, temperatureC: 92})),
-        'Thermal throttle monitor: throttling, CPU 92 degrees Celsius');
+        'Thermal throttle monitor: throttled, CPU 92 degrees Celsius');
     assert.equal(panelAccessibleName(snapshot({level: Confidence.UNKNOWN, temperatureC: null})),
-        'Thermal throttle monitor: no sensor data');
+        'Thermal throttle monitor: no data');
 });
 
 // The panel writes the core count as "(3)", which a screen reader announces as
@@ -77,7 +72,7 @@ test('the accessible name speaks the state that the glyph and colour show', () =
 // not saying more than it knows.
 test('a machine with no supported hardware is not reported as an unread sensor', () => {
     const empty = snapshot({level: Confidence.UNKNOWN, temperatureC: null, components: []});
-    assert.equal(panelLabel(empty), '● —');
+    assert.equal(panelLabel(empty), '—');
     assert.doesNotMatch(panelLabel(empty), /\?/, 'a question mark implies a sensor');
     assert.equal(panelAccessibleName(empty),
         'Thermal throttle monitor: no supported hardware found');
@@ -92,28 +87,28 @@ test('a component that exists but cannot be read still reports as unread', () =>
         components: [{id: 'cpu:intel', title: 'CPU', level: Confidence.UNKNOWN,
             summary: 'No data', detail: 'Temperature unreadable'}],
     });
-    assert.equal(panelLabel(unreadable), '● ?°C');
-    assert.match(panelAccessibleName(unreadable), /no sensor data$/);
+    assert.equal(panelLabel(unreadable), '?°C');
+    assert.match(panelAccessibleName(unreadable), /no data$/);
 });
 
 test('a snapshot with no components field is left alone', () => {
     // Every real Snapshot carries one; a caller passing a bare level should get
     // the ordinary rendering rather than the empty-machine one.
-    assert.equal(panelLabel({level: Confidence.LOW, temperatureC: 72}), '● 72°C');
+    assert.equal(panelLabel({level: Confidence.LOW, temperatureC: 72}), '72°C');
 });
 
 test('the throttling core count is spoken, not just shown', () => {
     const spoken = panelAccessibleName(
         snapshot({level: Confidence.CONFIRMED, temperatureC: 92, throttlingCount: 3}));
     assert.equal(spoken,
-        'Thermal throttle monitor: throttling, CPU 92 degrees Celsius, 3 cores throttling');
+        'Thermal throttle monitor: throttled, CPU 92 degrees Celsius, 3 cores throttled');
     assert.doesNotMatch(spoken, /\(/, 'brackets are a visual device');
 });
 
 test('one throttling core is spoken in the singular', () => {
     assert.match(
         panelAccessibleName(snapshot({level: Confidence.CONFIRMED, throttlingCount: 1})),
-        /, 1 core throttling$/);
+        /, 1 core throttled$/);
 });
 
 test('no count is spoken when nothing reports one', () => {
@@ -125,51 +120,58 @@ test('no count is spoken when nothing reports one', () => {
 
 test('the panel label shows a count only when there is one', () => {
     for (const count of [null, undefined, 0])
-        assert.equal(panelLabel(snapshot({temperatureC: 72, throttlingCount: count})), '● 72°C',
+        assert.equal(panelLabel(snapshot({temperatureC: 72, throttlingCount: count})), '72°C',
             `for ${String(count)}`);
     assert.equal(
         panelLabel(snapshot({level: Confidence.CONFIRMED, temperatureC: 92, throttlingCount: 12})),
-        '⚠ 92°C (12)');
+        '92°C (12)');
 });
 
-test('every level is spoken distinctly, and none of them leaks a glyph or a CSS class', () => {
+test('every level is spoken distinctly, and none of them leaks a CSS class', () => {
     const spoken = ALL_LEVELS.map(level => panelAccessibleName(snapshot({level})));
     for (const [i, text] of spoken.entries())
-        assert.doesNotMatch(text, /[█░⚠●]|ttm-/, `for ${ALL_LEVELS[i]}`);
+        assert.doesNotMatch(text, /ttm-/, `for ${ALL_LEVELS[i]}`);
     assert.equal(new Set(spoken).size, ALL_LEVELS.length,
         'each level must be distinguishable by ear');
 });
 
-test('a component renders as a badged headline plus an indented detail', () => {
-    const {status, detail} = componentLines(
-        {level: Confidence.CONFIRMED, summary: '92°C', detail: '3 of 8 cores throttling'});
-    assert.equal(status, '████ CONFIRMED   92°C');
-    assert.equal(detail, '  3 of 8 cores throttling');
-});
+const row = over => componentRow({title: 'CPU', level: Confidence.CONFIRMED,
+    summary: '92°C', detail: '3 of 8 cores throttled', ...over});
 
-test('a component with nothing to add renders an empty detail line', () => {
-    assert.equal(componentLines({level: Confidence.UNKNOWN, summary: 'No data', detail: ''}).detail, '');
-});
-
-test('a component also renders a spoken form with no badge glyphs in it', () => {
-    const {spoken} = componentLines({
-        level: Confidence.CONFIRMED, summary: '92°C', detail: '3 of 8 cores throttling',
+test('a component renders as a title, a reading, a state and a detail', () => {
+    assert.deepEqual(row(), {
+        title: 'CPU',
+        reading: '92°C',
+        state: 'Throttled',
+        detail: '3 of 8 cores throttled',
+        spoken: 'CPU: Throttled, 92°C, 3 of 8 cores throttled',
     });
-    assert.equal(spoken, 'throttling, 92°C, 3 of 8 cores throttling');
-    assert.doesNotMatch(spoken, /[█░]/);
 });
 
-test('the spoken form omits an empty detail rather than trailing a comma', () => {
-    assert.equal(componentLines({level: Confidence.IDLE, summary: 'Idle', detail: ''}).spoken,
-        'idle, Idle');
+test('a summary that only repeats the state is dropped', () => {
+    const idle = row({level: Confidence.IDLE, summary: 'Idle', detail: ''});
+    assert.equal(idle.reading, '');
+    assert.equal(idle.spoken, 'CPU: Idle', 'and is not spoken twice either');
 });
 
-test('every level produces a spoken component form free of badge glyphs', () => {
-    for (const level of ALL_LEVELS) {
-        const {spoken} = componentLines({level, summary: 'x', detail: 'y'});
-        assert.doesNotMatch(spoken, /[█░⚠●]/, `for ${level}`);
-        assert.ok(spoken.length > 0);
-    }
+test('a component title is bounded wherever it is drawn', () => {
+    const long = row({title: `GPU — ${'z'.repeat(500)}`});
+    assert.equal([...long.title].length, 41);
+    assert.ok(long.spoken.startsWith(long.title));
+});
+
+// The panel holds red for a while after a burst. Without a word about it, the
+// popup would list nothing but calm components under a red indicator.
+test('a lingering panel explains itself, and nothing else does', () => {
+    const component = level => ({id: 'cpu', title: 'CPU', level, summary: '60°C', detail: ''});
+    const held = snapshot({level: Confidence.CONFIRMED, components: [component(Confidence.LOW)]});
+    assert.equal(lingerNote(held), 'Throttled moments ago, now recovered');
+    assert.match(panelAccessibleName(held), /: throttled moments ago, CPU 72/);
+
+    const live = snapshot({level: Confidence.CONFIRMED,
+        components: [component(Confidence.LOW), component(Confidence.CONFIRMED)]});
+    assert.equal(lingerNote(live), '', 'a component that is throttling speaks for itself');
+    assert.equal(lingerNote(snapshot({components: [component(Confidence.LOW)]})), '');
 });
 
 // Some section headings are built from kernel text — the xe adapter names a GT
@@ -206,27 +208,13 @@ test('an empty or missing heading still names the section', () => {
         assert.equal(sectionTitle(input), 'Unknown component', `for ${String(input)}`);
 });
 
-// The README shows a worked example of the popup. It is hand-maintained prose
-// next to strings this module generates, and it drifted once already — it
-// showed badges padded into a column that the code does not produce.
-test('the README shows the popup exactly as this module renders it', () => {
+// The README is where a user looks up what the panel just told them.
+test('the README explains every state by the name the popup uses', () => {
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-    const rows = [
-        {level: Confidence.CONFIRMED, summary: '92°C', detail: '3 of 8 cores throttling — thermal (TCC)'},
-        {level: Confidence.LOW, summary: 'Nominal', detail: '1900 / 2050 MHz'},
-        {level: Confidence.IDLE, summary: 'Idle', detail: '700 / 1200 MHz'},
-        {level: Confidence.LOW, summary: 'Active', detail: '950 / 1950 MHz (49%) — CPU 8°C from its throttle point'},
-    ];
-
-    for (const row of rows) {
-        const {status, detail} = componentLines(row);
-        assert.ok(readme.includes(status), `README is missing the line: ${status}`);
-        assert.ok(readme.includes(detail.trimStart()), `README is missing: ${detail.trim()}`);
-    }
+    for (const state of Object.values(STATES))
+        assert.match(readme, new RegExp(`^\\|.*\\*\\*${state}\\*\\*`, 'm'), state);
 });
 
-// The project's whole claim is that inference is not proof. Rendering HIGH in
-// the same colour as CONFIRMED gave that away at the last step.
 const stylesheet = () => readFileSync(new URL('../stylesheet.css', import.meta.url), 'utf8');
 
 // The stylesheet and the code that names its classes are two hand-maintained
@@ -234,46 +222,60 @@ const stylesheet = () => readFileSync(new URL('../stylesheet.css', import.meta.u
 // looks like "nothing to report"; a rule nothing emits is dead weight shipped to
 // every user. Neither shows up in a test that only checks the classes it knows.
 test('every class the extension emits has a rule, and every rule is emitted', () => {
-    const css = stylesheet();
-    const declared = new Set(
-        [...css.matchAll(/^\s*\.(ttm-[\w-]+)\s*[,{]/gm)].map(match => match[1]));
-
-    // Everything styleClassFor can return, plus the one the panel label always
-    // carries, which is applied in extension.js rather than chosen per level.
-    const emitted = new Set([...ALL_LEVELS.map(styleClassFor), 'ttm-label']);
-
-    const unstyled = [...emitted].filter(name => !declared.has(name)).sort();
-    assert.deepEqual(unstyled, [], `emitted with no rule: ${unstyled.join(', ')}`);
-
-    const dead = [...declared].filter(name => !emitted.has(name)).sort();
-    assert.deepEqual(dead, [], `styled but never emitted: ${dead.join(', ')}`);
-});
-
-test('the panel label class is the one extension.js actually applies', () => {
-    // ttm-label is above in `emitted` on the strength of this. If the adapter
-    // stops applying it, that list is quietly wrong and the check above passes
-    // on a class nobody uses.
     const adapter = readFileSync(new URL('../extension.js', import.meta.url), 'utf8');
-    assert.match(adapter, /style_class: 'ttm-label /);
+    const declared = new Set(
+        [...stylesheet().matchAll(/\.(ttm-[\w-]+)/g)].map(match => match[1]));
+    const emitted = new Set([
+        ...ALL_LEVELS.map(styleClassFor),
+        ...[...adapter.matchAll(/'(ttm-[\w-]+)'/g)].map(match => match[1]),
+    ]);
+    assert.deepEqual([...declared].sort(), [...emitted].sort());
 });
 
-test('CONFIRMED and HIGH are not the same colour', () => {
-    const css = stylesheet();
-    const colourOf = className => {
-        const match = css.match(new RegExp(`\\.${className}\\b[^}]*?color:\\s*([^;]+);`, 's'));
-        assert.ok(match, `${className} has a colour`);
-        return match[1].trim();
-    };
-    assert.notEqual(colourOf('ttm-confirmed'), colourOf('ttm-high'));
+/** WCAG 2 relative luminance contrast between two #rrggbb colours. */
+function contrast(a, b) {
+    const [dark, light] = [a, b].map(hex => {
+        const [r, g, blue] = [1, 3, 5]
+            .map(at => parseInt(hex.slice(at, at + 2), 16) / 255)
+            .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * blue;
+    }).sort((x, y) => x - y);
+    return (light + 0.05) / (dark + 0.05);
+}
+
+/** The value of one property in the rule for `selector`. */
+function declared(selector, property) {
+    const body = stylesheet().split(`${selector} {`)[1]?.split('}')[0];
+    return body?.match(new RegExp(`(?:^|[\\s;])${property}:\\s*(#[0-9a-f]{6})`))?.[1];
+}
+
+// WCAG AA: 4.5:1 for text. A pill carries its own background, so it reads the
+// same whatever theme is behind it.
+test('text on every filled pill is readable', () => {
+    for (const pill of ['.ttm-panel.ttm-confirmed', '.ttm-state.ttm-confirmed',
+        '.ttm-state.ttm-high', '.ttm-state.ttm-medium']) {
+        const ratio = contrast(declared(pill, 'color'), declared(pill, 'background-color'));
+        assert.ok(ratio >= 4.5, `${pill} is ${ratio.toFixed(2)}:1`);
+    }
 });
 
-test('the calm levels share one appearance, and the alert levels do not', () => {
-    const css = stylesheet();
-    // LOW, IDLE and UNKNOWN are all "nothing to report" and inherit the panel's
-    // own colour; the three levels that mean something must be distinguishable.
-    assert.match(css, /\.ttm-low,\s*\.ttm-idle,\s*\.ttm-unknown\s*\{\s*color:\s*inherit;/);
-    for (const className of ['ttm-confirmed', 'ttm-high', 'ttm-medium'])
-        assert.match(css, new RegExp(`\\.${className}\\s*\\{`), `${className} has its own rule`);
+// The panel is black in GNOME's dark style and white in its light one. An
+// inferred level keeps the panel's own text colour and adds an outline, which
+// needs 3:1 as a graphic against both.
+test('the panel outline of an inferred level shows on a dark and a light panel', () => {
+    for (const outline of ['.ttm-panel.ttm-high', '.ttm-panel.ttm-medium']) {
+        assert.equal(declared(outline, 'color'), undefined, 'the text is not tinted');
+        for (const panel of ['#000000', '#ffffff']) {
+            const ratio = contrast(declared(outline, 'border-color'), panel);
+            assert.ok(ratio >= 3, `${outline} on ${panel} is ${ratio.toFixed(2)}:1`);
+        }
+    }
+});
+
+test('only a confirmed throttle fills the panel pill', () => {
+    const filled = ALL_LEVELS.filter(level =>
+        declared(`.ttm-panel.${styleClassFor(level)}`, 'background-color'));
+    assert.deepEqual(filled, [Confidence.CONFIRMED]);
 });
 
 // ── Bounding kernel text ───────────────────────────────────────────────────
@@ -306,9 +308,6 @@ test('the limit counts characters, not UTF-16 units', () => {
     assert.equal(truncate('😀'.repeat(11), 10), `${'😀'.repeat(10)}…`);
 });
 
-// The notification's wording lives here rather than in `extension.js` for the
-// reason everything else user-visible does: that file is the one no test can
-// execute. What is left there is two shell API calls.
 test('the notification names the component that is throttling', () => {
     const {title, body} = throttleNotification({components: [
         {title: 'CPU', level: Confidence.LOW, summary: '70°C', detail: 'Nominal'},
@@ -355,4 +354,18 @@ test('a snapshot with nothing confirmed still produces a body', () => {
         [{title: 'CPU', level: Confidence.LOW, summary: '60°C', detail: ''}]])
         assert.equal(throttleNotification({components}).body,
             'A component is thermally throttling.');
+});
+
+test('the temperature can be left out of the panel', () => {
+    const snapshot = {temperatureC: 95, throttlingCount: 2, components: [{}]};
+    assert.equal(panelLabel(snapshot, false), '');
+    assert.equal(panelLabel(snapshot, true), '95°C (2)');
+});
+
+test('a notification needs a beginning and some distance from the last one', () => {
+    const began = {throttleStarted: true};
+    assert.equal(notificationDue(began, null, 0, 1000), true, 'the first is never held back');
+    assert.equal(notificationDue(began, 0, 999, 1000), false);
+    assert.equal(notificationDue(began, 0, 1000, 1000), true);
+    assert.equal(notificationDue({throttleStarted: false}, null, 5000, 1000), false);
 });

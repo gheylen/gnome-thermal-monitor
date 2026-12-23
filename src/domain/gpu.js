@@ -24,7 +24,8 @@ import {Confidence} from './confidence.js';
 
 /**
  * @typedef {object} GpuReading
- * @property {number|null} currentMhz  Requested frequency.
+ * @property {number|null} currentMhz  Actual clock; the requested one only where
+ *   the driver cannot say.
  * @property {number|null} maxMhz      Current ceiling (may be driver-capped).
  * @property {number|null} rp0Mhz      Hardware boost ceiling; the yardstick.
  * @property {boolean} idle            Render/media engines parked.
@@ -71,9 +72,8 @@ function guard(reading) {
 /**
  * The frequency-shape tier, used by both drivers.
  *
- * Takes no context, and that is the point. It used to escalate on a warm CPU
- * package, which is how a software frequency cap came to be painted as heat —
- * the package temperature says nothing about why a GPU's ceiling was lowered.
+ * Takes no context: the CPU package temperature says nothing about why a GPU's
+ * ceiling was lowered, so it must not be able to turn a software cap into heat.
  *
  * @param {GpuReading} reading
  * @returns {import('./monitor.js').Verdict}
@@ -91,21 +91,10 @@ function assessFrequency(reading) {
     // gamemode, `intel_gpu_frequency`, a one-line experiment.  The kernel
     // documents `max_freq` as a *request*, and PCODE decides the real clock.
     //
-    // Compared exactly, and reported at LOW. Both used to be otherwise, and
-    // both were wrong in the same direction:
-    //
-    //   The comparison carried a 5 % tolerance, which on a 2050 MHz ceiling is
-    //   two 50 MHz steps — a real one-step cap was invisible. There is nothing
-    //   for a tolerance to absorb: both numbers come from the same driver in
-    //   the same units, and both drivers initialise `max_freq` to exactly
-    //   `rp0`, so any inequality is somebody having asked for less.
-    //
-    //   The level was MEDIUM, which this project's vocabulary defines as a
-    //   temperature approaching its threshold. A ceiling somebody set is not
-    //   evidence of heat at all — it is the user's own power policy, reported
-    //   back to them — and MEDIUM turns the panel amber and un-hides it under
-    //   `hide-when-nominal`. LOW is what it is: running below maximum, with no
-    //   thermal cause established.
+    // Compared exactly: both numbers come from the same driver in the same units,
+    // and both drivers initialise `max_freq` to exactly `rp0`, so any inequality
+    // is somebody having asked for less.  LOW, because a ceiling somebody set is
+    // their own power policy and not evidence of heat.
     if (maxMhz !== null && maxMhz < rp0Mhz)
         return {
             level: Confidence.LOW,
@@ -171,7 +160,7 @@ export function assessGpu(reading, _previous, _context) {
     if (limited && reading.thermalReason)
         return {
             level: Confidence.HIGH,
-            summary: 'Throttled',
+            summary: 'Thermal limit',
             detail: `${frequency} — ${reading.thermalReason}`,
         };
 

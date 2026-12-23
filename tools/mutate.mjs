@@ -43,18 +43,17 @@ const root = resolve(dirname(new URL(import.meta.url).pathname), '..');
  * @property {string} to         What to replace it with. Empty deletes.
  * @property {string} describes  The defect, as a sentence.
  * @property {'node'|'gjs'} [suite]  Which runtime must catch it. Defaults to node.
+ * @property {true} [control]
+ *   Changes nothing, and so must survive.  If a control is killed, the suite is
+ *   failing for a reason other than the mutant and every other verdict is void.
  */
 
 /**
  * Copy the whole tree, minus what must not be copied.
  *
- * Naming the directories to include instead was the first attempt, and it was
- * wrong: `test/release.test.js` reads `metadata.json`, `CHANGELOG.md` and the
- * `Makefile`, none of which were on the list, so the suite failed in the
- * workspace for a reason that had nothing to do with any mutant — and every
- * mutant was therefore reported killed. A mutation runner that reports a clean
- * sweep because the tests never ran is worse than no runner at all, which is
- * what the baseline check below exists to prevent from ever being true again.
+ * Excluded rather than included by name: the suite reads the manifest, the
+ * changelog and the Makefile, and a missing one would fail it for every mutant
+ * and report them all as killed. The baseline check below guards against that.
  */
 const EXCLUDED = new Set(['node_modules', '.git', 'dist']);
 
@@ -104,8 +103,16 @@ async function runSuite(workspace, suite = 'node') {
             await run('gjs', ['-m', file], workspace);
         return;
     }
-    await run(process.execPath, ['--test', 'test/**/*.test.js'], workspace);
+    // The suites that kill nearly everything first: the rest spawn linters and
+    // child processes, and need to run only for a mutant these let through.
+    await run(process.execPath, ['--test', ...RULE_SUITES], workspace);
+    // Without `mutants.test.js`: it asserts that every anchor is still in the
+    // source, so it would fail for any mutant at all, whatever the code did.
+    await run(process.execPath, ['--test', 'test/**/!(mutants).test.js'], workspace);
 }
+
+const RULE_SUITES = ['test/domain/*.test.js', 'test/hardware/*.test.js', 'test/sysfs/*.test.js',
+    'test/presentation.test.js', 'test/integration.test.js'];
 
 /**
  * The GJS suites a mutant can be answered by.
@@ -149,12 +156,6 @@ export async function apply(workspace, mutant, runTests = runSuite) {
 }
 
 /**
- * The command-line program.  Kept behind a check so that importing this module
- * — which a test must do to exercise `apply()` — does not start a mutation run.
- *
- * @returns {Promise<number>} Process exit code.
- */
-/**
  * A copy of the tree a mutant can be applied to without disturbing any other.
  *
  * `node_modules` is symlinked rather than copied: it is by far the largest
@@ -173,6 +174,12 @@ function makeWorkspace() {
     return workspace;
 }
 
+/**
+ * The command-line program.  Kept behind a check so that importing this module
+ * — which a test must do to exercise `apply()` — does not start a mutation run.
+ *
+ * @returns {Promise<number>} Process exit code.
+ */
 async function main() {
     const filterIndex = process.argv.indexOf('--filter');
     const filter = filterIndex === -1 ? null : process.argv[filterIndex + 1];
@@ -180,10 +187,11 @@ async function main() {
     /** @type {Mutant[]} */
     const all = JSON.parse(readFileSync(join(root, 'tools/mutants.json'), 'utf8'));
     const mutants = filter
-        ? all.filter(mutant => mutant.describes.toLowerCase().includes(filter.toLowerCase()))
+        ? all.filter(mutant => mutant.control
+            || mutant.describes.toLowerCase().includes(filter.toLowerCase()))
         : all;
 
-    if (mutants.length === 0) {
+    if (mutants.every(mutant => mutant.control)) {
         console.error(filter ? `no mutant matches "${filter}"` : 'tools/mutants.json is empty');
         return 1;
     }
@@ -214,7 +222,7 @@ async function main() {
     // idle behind a fixed slice. Results are stored by index and reported in
     // that order: which worker happened to take a mutant is not something a
     // report should vary by.
-    /** @type {({outcome: 'survived'|'stale', description: string}|null)[]} */
+    /** @type {({outcome: 'survived'|'stale'|'void', description: string}|null)[]} */
     const results = new Array(mutants.length).fill(null);
     const queue = mutants.entries();
     let done = 0;
@@ -222,8 +230,12 @@ async function main() {
     await Promise.all(workspaces.map(async workspace => {
         for (const [index, mutant] of queue) {
             try {
-                if (await apply(workspace, mutant) === 'survived')
-                    results[index] = {outcome: 'survived', description: mutant.describes};
+                const outcome = await apply(workspace, mutant);
+                if (outcome !== (mutant.control ? 'survived' : 'killed'))
+                    results[index] = {
+                        outcome: mutant.control ? 'void' : 'survived',
+                        description: mutant.describes,
+                    };
             } catch (error) {
                 results[index] =
                     {outcome: 'stale', description: `${mutant.describes} — ${error.message}`};
@@ -237,7 +249,15 @@ async function main() {
     const survived = found.filter(r => r.outcome === 'survived').map(r => r.description);
     const stale = found.filter(r => r.outcome === 'stale').map(r => r.description);
 
-    console.log(`killed ${mutants.length - found.length}/${mutants.length}`);
+    const broken = found.filter(r => r.outcome === 'void').map(r => r.description);
+    if (broken.length > 0) {
+        for (const description of broken) console.error(`  VOID      ${description}`);
+        console.error('\nThe suite rejects an edit that changes nothing, so no verdict here means anything.');
+        return 1;
+    }
+
+    const defects = mutants.filter(mutant => !mutant.control).length;
+    console.log(`killed ${defects - found.length}/${defects}`);
     for (const description of survived) console.log(`  SURVIVED  ${description}`);
     for (const description of stale) console.log(`  STALE     ${description}`);
 

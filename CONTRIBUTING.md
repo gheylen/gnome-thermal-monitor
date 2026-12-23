@@ -28,28 +28,25 @@ Code on the web session, and does nothing on a local checkout.
 ## Before opening a pull request
 
 ```bash
-make check
+make check       # everything CI runs: lint, test, test-gjs, pins, pack
 ```
 
-That is lint, the Node test suite, the GJS adapter test, the offline half of
-the Actions pin check, schema validation and the distributable build. CI runs
-it, and then `make verify-pins` — the other half of the pin check, which needs
-network and so is not in the gate a contributor runs offline. All of it must
-pass.
+CI runs that gate and then `make verify-pins`. Some checks need more than a
+terminal, so run them when you touch what they cover:
+
+```bash
+make test-shell  # changed extension.js or the stylesheet; needs GNOME Shell
+make test-prefs  # changed prefs.js; needs GNOME and a display
+make mutate      # changed a rule; takes a few minutes
+make verify-pins # changed a GitHub Action; needs network
+```
+
+`make test-shell` runs the extension in a headless GNOME Shell that is isolated
+from your session, and saves a screenshot of every state in `dist/shell/`. Look at
+them. `make help` lists every target.
 
 Match the existing style: four-space indent, single quotes, aligned object
 literals. `.editorconfig` and `eslint.config.js` cover the mechanical parts.
-
-If you change `prefs.js`, run `make test-prefs`. It imports the real module and
-drives it through actual libadwaita widgets; on a GNOME desktop the dependencies
-are already installed. CI runs it in a job of its own, so a break is caught
-either way — but not by `make check`, which stays offline and desktop-free.
-
-If you change a GitHub Actions pin, run `make verify-pins` yourself rather than
-waiting for CI to say so. `make check` already refuses a `uses:` that is not a
-40-character SHA with a version comment, which needs no network; `verify-pins`
-goes further and resolves each SHA against its upstream repository, checking the
-comment beside it names a tag that really points at that commit.
 
 ## How the code is arranged
 
@@ -64,10 +61,85 @@ That layering is enforced by `no-restricted-imports` rules in
 
 ## Adding hardware support
 
-The README has a
-[copy-paste skeleton](README.md#adding-hardware-support) and a sysfs cheat
-sheet; the `Driver` and `Component` contracts are documented in
-`src/domain/discovery.js` and `src/domain/monitor.js`.
+Supporting new silicon is a rule, an adapter and one line in the registry. The
+`Driver` and `Component` contracts are documented in `src/domain/discovery.js` and
+`src/domain/monitor.js`.
+
+**1. The rule**, pure and without I/O, in `src/domain/mine.js`:
+
+```js
+import {Confidence} from './confidence.js';
+import {assessHeadroom, tightestSensor} from './temperature.js';
+
+export function assessMine(reading, previous, {thresholds}) {
+    if (!reading || reading.tempC === null)
+        return {level: Confidence.UNKNOWN, summary: 'No data', detail: ''};
+
+    const summary = `${reading.tempC}°C`;
+    // Only a counter that moved proves that the hardware throttled.
+    if (previous && previous.events !== null && reading.events > previous.events)
+        return {level: Confidence.CONFIRMED, summary, detail: 'Throttled since the last check'};
+
+    // Otherwise judge the distance to the hardware's own throttle point.
+    const {level, clauses} =
+        assessHeadroom(tightestSensor([reading]), reading.tempC, thresholds);
+    return {level, summary, detail: clauses.join(' — ')};
+}
+```
+
+**2. The adapter**, sysfs paths and nothing else, in `src/hardware/mine.js`:
+
+```js
+import {assessMine} from '../domain/mine.js';
+
+const DEVICE = '/sys/devices/platform/mine';
+
+export default {
+    name: 'My Hardware',
+    category: 'mycat',
+
+    discover(sysfs) {
+        if (sysfs.driverOf(DEVICE) !== 'mine') return [];
+        const milliC = file => {
+            const value = sysfs.readInt(`${DEVICE}/${file}`);
+            return value === null ? null : Math.round(value / 1000);
+        };
+        return [{
+            id: 'mycat:mine',
+            title: 'My Hardware',
+            read: () => ({
+                label: null,
+                tempC: milliC('temp1_input'),
+                throttlePointC: milliC('temp1_crit'),
+                events: sysfs.readInt(`${DEVICE}/throttle_count`),
+            }),
+            assess: assessMine,
+        }];
+    },
+};
+```
+
+**3. The registry.** Add it to `DRIVERS` in `src/hardware/index.js`. A new category
+also gets an entry in `CATEGORY_WARNINGS`, unless the hardware is optional and its
+absence is no fault.
+
+**4. The tests.** `fakeSysfs` describes a machine as a map of paths to contents:
+
+```js
+const sysfs = fakeSysfs({
+    links: {'/sys/devices/platform/mine/driver': '../../bus/platform/drivers/mine'},
+    files: filesIn('/sys/devices/platform/mine',
+        {temp1_input: 60_000, temp1_crit: 100_000, throttle_count: 0}),
+});
+```
+
+Add your kernel driver's name to `KERNEL_DRIVERS` in `test/backends.test.js`. That
+suite holds every registered backend to the contract: absent hardware yields
+nothing, ids are well formed, and nothing throws on malformed sysfs. It also runs
+the example above.
+
+Take the paths and their meaning from the driver's source, not from this code or
+its fixtures.
 
 Three principles to preserve:
 
@@ -99,12 +171,10 @@ that survives is a gap, and one whose anchor no longer matches the source fails
 the run too — a check that silently stopped checking is the failure mode this
 project keeps finding in itself.
 
-If you have the hardware, the most useful thing you can contribute is a run of
-`gjs -m test/gjs/smoke.gjs.js`. It drives the real registry, the real Gio port
-and your machine's actual `/sys` — no fake anywhere — and prints the verdicts the
-panel would show. Nothing in this project has been observed on a machine that
-throttles, and that output pasted into an issue is the shortest path from that
-state to a fix.
+If you have hardware that is not in the
+[list of tested machines](docs/HOW-IT-DECIDES.md#tested-on), the most useful thing
+you can contribute is the output of `gjs -m test/gjs/smoke.gjs.js`. It reads your
+machine's real `/sys` and prints the verdicts the panel would show.
 
 Node cannot load `src/sysfs/gio.js`; its test lives in `test/gjs/` and runs
 under `gjs`, alongside a test that walks the pure layers on that same engine —
@@ -118,6 +188,18 @@ and the startup log — the bug-report template lists the exact commands.
 
 If you are reporting a wrong verdict, the popup detail line and the value of the
 relevant sysfs file are what make it reproducible as a test.
+
+## Releasing
+
+1. On a machine with the hardware, make the pass in
+   [docs/HARDWARE-CHECK.md](docs/HARDWARE-CHECK.md).
+2. Set the integer `version` in `metadata.json`, the single source of truth.
+3. Replace that version's `— unreleased` heading in `CHANGELOG.md` with the date.
+4. Push a matching tag: `git tag v1 && git push origin v1`.
+
+The release workflow refuses a tag that disagrees with `metadata.json` or a
+changelog heading that is missing or still says "unreleased", then runs the gate
+and publishes the zip.
 
 ## License
 

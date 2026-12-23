@@ -6,7 +6,7 @@ import {test} from 'node:test';
 
 import {Confidence} from '../../src/domain/confidence.js';
 import {assessCpu} from '../../src/domain/cpu.js';
-import {Thresholds} from '../../src/domain/thresholds.js';
+import {NO_THRESHOLDS, Thresholds} from '../../src/domain/thresholds.js';
 
 const context = {packageTempC: null, thresholds: new Thresholds(88, 94)};
 
@@ -38,34 +38,34 @@ test('no reading at all → UNKNOWN', () => {
 test('cores that entered a throttle are CONFIRMED and counted', () => {
     const verdict = assessCpu(reading([150, 100, 200, 100]), reading([100, 100, 100, 100]), context);
     assert.equal(verdict.level, Confidence.CONFIRMED);
-    assert.match(verdict.detail, /2 of 4 cores throttling — thermal \(TCC\)/);
+    assert.match(verdict.detail, /2 of 4 cores throttled since the last check/);
     assert.equal(verdict.throttlingCount, 2);
 });
 
 test('all cores throttling reports N of N', () => {
     const verdict = assessCpu(reading([5, 5, 5, 5]), reading([0, 0, 0, 0]), context);
-    assert.match(verdict.detail, /4 of 4 cores throttling/);
+    assert.match(verdict.detail, /4 of 4 cores throttled/);
 });
 
 test('a counter that went backwards is a reset, not an event', () => {
     const verdict = assessCpu(reading([50, 150]), reading([100, 100]), context);
-    assert.match(verdict.detail, /1 of 2 cores throttling/);
+    assert.match(verdict.detail, /1 of 2 cores throttled/);
 });
 
 test('an unreadable core this poll is skipped, not guessed at', () => {
     const verdict = assessCpu(reading([null, 150]), reading([100, 100]), context);
-    assert.match(verdict.detail, /1 of 2 cores throttling/);
+    assert.match(verdict.detail, /1 of 2 cores throttled/);
 });
 
 test('an unreadable core last poll is skipped too', () => {
     const verdict = assessCpu(reading([150, 150]), reading([null, 100]), context);
-    assert.match(verdict.detail, /1 of 2 cores throttling/);
+    assert.match(verdict.detail, /1 of 2 cores throttled/);
 });
 
 test('the first poll has nothing to diff and falls to temperature', () => {
     const verdict = assessCpu(reading([100, 100], 60), undefined, context);
     assert.equal(verdict.level, Confidence.LOW);
-    assert.equal(verdict.detail, 'Nominal');
+    assert.equal(verdict.detail, 'No throttle point published');
 });
 
 test('a change in core count makes the delta untrustworthy, so it is not used', () => {
@@ -74,7 +74,7 @@ test('a change in core count makes the delta untrustworthy, so it is not used', 
     // is not the same set, and none of those pairings can be trusted.
     const verdict = assessCpu(reading([50, 50, 50], 60), reading([10, 10]), context);
     assert.equal(verdict.level, Confidence.LOW);
-    assert.equal(verdict.detail, 'Nominal');
+    assert.equal(verdict.detail, 'No throttle point published');
 
     // And the same in the other direction.
     assert.equal(assessCpu(reading([50, 50], 60), reading([10, 10, 10]), context).level,
@@ -114,12 +114,12 @@ test('only the throttling verdict carries a panel suffix', () => {
 test('a core throttled when any one of its own CPUs advanced', () => {
     const verdict = assessCpu(smt([[10, 99], [10, 10]]), smt([[10, 10], [10, 10]]), context);
     assert.equal(verdict.level, Confidence.CONFIRMED);
-    assert.match(verdict.detail, /1 of 2 cores throttling/);
+    assert.match(verdict.detail, /1 of 2 cores throttled/);
 });
 
 test('a core counts once however many of its CPUs advanced', () => {
     const verdict = assessCpu(smt([[99, 99], [10, 10]]), smt([[10, 10], [10, 10]]), context);
-    assert.match(verdict.detail, /1 of 2 cores throttling/);
+    assert.match(verdict.detail, /1 of 2 cores throttled/);
 });
 
 test('siblings that merely disagree are not a throttle', () => {
@@ -134,7 +134,7 @@ test('a CPU going unreadable is not a throttle, whatever its sibling reads', () 
     // and a desktop notification: cpu0 offlined while its sibling read higher.
     const verdict = assessCpu(smt([[null, 5000]]), smt([[100, 5000]]), context);
     assert.equal(verdict.level, Confidence.LOW);
-    assert.equal(verdict.detail, 'Nominal');
+    assert.equal(verdict.detail, 'No throttle point published');
 });
 
 test('a CPU coming back with a reset counter is not a throttle either', () => {
@@ -162,15 +162,14 @@ test('a CPU with no per-core counter can never reach CONFIRMED', () => {
 // `thermal_throttle/` exposes two numbers per logical CPU and they move at
 // opposite ends of an episode: `core_throttle_count` on the assert interrupt,
 // `core_throttle_total_time_ms` on the de-assert. Reading only the accumulator
-// — as this rule first did — reports a throttle once it is over, and reports
-// nothing at all while a long one is in progress.
+// would report a throttle once it is over, and nothing while one is in progress.
 
 test('a rising episode count is a throttle beginning', () => {
     const verdict = assessCpu(
         smt([[{episodes: 4, totalMs: 900}]]),
         smt([[{episodes: 3, totalMs: 900}]]), context);
     assert.equal(verdict.level, Confidence.CONFIRMED);
-    assert.match(verdict.detail, /1 of 1 cores throttling — thermal \(TCC\)/);
+    assert.match(verdict.detail, /1 of 1 cores throttled since the last check/);
     assert.equal(verdict.throttlingCount, 1);
 });
 
@@ -189,46 +188,34 @@ test('an episode ending is reported, with how long it ran', () => {
         smt([[{episodes: 4, totalMs: 3400}]]),
         smt([[{episodes: 4, totalMs: 900}]]), context);
     assert.equal(verdict.level, Confidence.CONFIRMED);
-    assert.equal(verdict.detail, '2.5 s throttled since the last poll — thermal (TCC)');
+    assert.equal(verdict.detail, 'Throttling ended since the last check (worst core: 2.5 s)');
     assert.equal(verdict.throttlingCount, undefined, 'no core is throttling right now');
 });
 
-test('a core count takes precedence over a duration when both moved', () => {
+test('a core count carries the throttled time banked beside it', () => {
     const verdict = assessCpu(
         smt([[{episodes: 4, totalMs: 3400}]]),
         smt([[{episodes: 3, totalMs: 900}]]), context);
-    assert.match(verdict.detail, /1 of 1 cores throttling/);
+    assert.equal(verdict.detail,
+        '1 of 1 cores throttled since the last check (worst core: 2.5 s)');
 });
 
 test('the longest episode wins when several ended at once', () => {
     const verdict = assessCpu(
         smt([[{episodes: 1, totalMs: 500}], [{episodes: 1, totalMs: 9000}]]),
         smt([[{episodes: 1, totalMs: 0}], [{episodes: 1, totalMs: 0}]]), context);
-    assert.equal(verdict.detail, '9.0 s throttled since the last poll — thermal (TCC)');
+    assert.equal(verdict.detail, 'Throttling ended since the last check (worst core: 9.0 s)');
 });
 
 test('throttled time reads in units a person would use', () => {
     const ended = ms => assessCpu(
         smt([[{episodes: 1, totalMs: ms}]]),
         smt([[{episodes: 1, totalMs: 0}]]), context).detail;
-    assert.match(ended(1), /^1 ms throttled since the last poll/);
-    assert.match(ended(999), /^999 ms throttled since the last poll/);
-    assert.match(ended(1000), /^1\.0 s throttled since the last poll/);
-    assert.match(ended(9949), /^9\.9 s throttled since the last poll/);
-    assert.match(ended(12_400), /^12 s throttled since the last poll/);
-});
-
-// The wording is load-bearing, not decoration. total_time_ms is an accumulator
-// the kernel advances at each de-assert, so a poll spanning a TCC that toggled
-// fifty times reports the sum of fifty short episodes. "Throttled for 6 s" —
-// which this line used to say — asserts a single six-second episode that never
-// happened, and on a laptop under sustained load that is the normal case.
-test('the duration is the interval\'s total, not one episode\'s length', () => {
-    const verdict = assessCpu(
-        smt([[{episodes: 1, totalMs: 6000}]]),
-        smt([[{episodes: 1, totalMs: 0}]]), context);
-    assert.equal(verdict.detail, '6.0 s throttled since the last poll — thermal (TCC)');
-    assert.doesNotMatch(verdict.detail, /Throttled for/);
+    assert.match(ended(1), /worst core: 1 ms\)$/);
+    assert.match(ended(999), /worst core: 999 ms\)$/);
+    assert.match(ended(1000), /worst core: 1\.0 s\)$/);
+    assert.match(ended(9949), /worst core: 9\.9 s\)$/);
+    assert.match(ended(12_400), /worst core: 12 s\)$/);
 });
 
 test('an unreadable episode count falls back to the accumulator', () => {
@@ -236,7 +223,7 @@ test('an unreadable episode count falls back to the accumulator', () => {
         smt([[{episodes: null, totalMs: 2000}]]),
         smt([[{episodes: null, totalMs: 500}]]), context);
     assert.equal(verdict.level, Confidence.CONFIRMED);
-    assert.match(verdict.detail, /^1\.5 s throttled since the last poll/);
+    assert.match(verdict.detail, /worst core: 1\.5 s\)$/);
 });
 
 // ── The package counter ────────────────────────────────────────────────────
@@ -254,7 +241,7 @@ test('an advancing package counter is CONFIRMED even with no core event', () => 
     const verdict = assessCpu(
         withPackage([4, 4, 4, 4]), withPackage([3, 3, 3, 3]), context);
     assert.equal(verdict.level, Confidence.CONFIRMED);
-    assert.equal(verdict.detail, 'CPU package throttling — thermal (TCC)');
+    assert.equal(verdict.detail, 'CPU package throttled since the last check');
     assert.equal(verdict.throttlingCount, undefined,
         'one package event is not a number of cores');
 });
@@ -291,7 +278,7 @@ test('a core count takes precedence over a package event', () => {
     const verdict = assessCpu(
         {...smt([[5], [5]]), packageEpisodes: [4]},
         {...smt([[4], [5]]), packageEpisodes: [3]}, context);
-    assert.match(verdict.detail, /1 of 2 cores throttling/,
+    assert.match(verdict.detail, /1 of 2 cores throttled/,
         'the specific answer beats the general one');
     assert.equal(verdict.throttlingCount, 1);
 });
@@ -382,18 +369,18 @@ test('a threshold the hardware disagrees with is attributed to the user', () => 
     const verdict = at(95, 110);
     assert.equal(verdict.level, Confidence.HIGH, 'the preference sets the level');
     assert.equal(verdict.detail,
-        '15°C below the throttle point (110°C) — above your critical threshold');
+        '15°C below the throttle point (110°C) — reached your 94°C setting');
     assert.doesNotMatch(verdict.detail, /imminent|approaching/,
         'the wording may not claim hardware knowledge the rule does not have');
 });
 
 test('a warning threshold is attributed the same way', () => {
     assert.equal(at(89, 110).detail,
-        '21°C below the throttle point (110°C) — above your warning threshold');
+        '21°C below the throttle point (110°C) — reached your 88°C setting');
 });
 
 test('a threshold the hardware already agrees with is not attributed', () => {
-    // Saying "above your warning threshold" when the hardware independently
+    // Saying "reached your 88°C setting" when the hardware independently
     // reached the same level would credit the preference for a fact. Here both
     // say MEDIUM: 92 °C is above the 88 °C warning and 8 degrees below TjMax.
     const verdict = at(92, 100);
@@ -436,13 +423,13 @@ test('an unknown trip point falls back to the thresholds alone', () => {
     for (const throttlePointC of [null, undefined, 0, -1]) {
         const verdict = at(95, throttlePointC);
         assert.equal(verdict.level, Confidence.HIGH, `for ${String(throttlePointC)}`);
-        assert.equal(verdict.detail, 'above your critical threshold');
+        assert.equal(verdict.detail, 'reached your 94°C setting');
         assert.doesNotMatch(verdict.detail, /throttle point/);
     }
 });
 
-test('a nominal reading with no trip point still says something', () => {
-    assert.equal(at(60, null).detail, 'Nominal');
+test('a nominal reading with no trip point says that there is none', () => {
+    assert.equal(at(60, null).detail, 'No throttle point published');
 });
 
 test('a moving counter outranks any temperature verdict', () => {
@@ -451,7 +438,7 @@ test('a moving counter outranks any temperature verdict', () => {
     const before = {...thermal(100, 100), cores: [[cpu(4)]]};
     const verdict = assessCpu(hot, before, context);
     assert.equal(verdict.level, Confidence.CONFIRMED);
-    assert.match(verdict.detail, /1 of 1 cores throttling/);
+    assert.match(verdict.detail, /1 of 1 cores throttled/);
 });
 
 test('neither counter moving is not a throttle', () => {
@@ -554,90 +541,6 @@ test('the tightest sensor answers, which is not always the hottest', () => {
     assert.equal(verdict.detail, 'Core 0 at 82°C, 8°C below its throttle point (90°C)');
 });
 
-// ── The lifetime worst episode ─────────────────────────────────────────────
-//
-// `therm_throt.c` keeps `max_time_ms` beside `total_time_ms` and writes both in
-// the same de-assert branch: the longest single high-to-low episode since boot.
-// It answers a different question from the two counters — not "is it throttling"
-// but "how bad has it ever got" — and it is a lifetime figure, which is the
-// whole of the wording problem.
-
-const withMax = (counterValues, maxMs) =>
-    ({cores: counterValues.map(v => [{...cpu(v), maxMs}]), packageTempC: 60});
-
-test('a confirmed throttle carries the worst episode on record', () => {
-    const verdict = assessCpu(withMax([11], 4200), withMax([10], 4200), context);
-    assert.equal(verdict.level, Confidence.CONFIRMED);
-    assert.equal(verdict.detail,
-        '1 of 1 cores throttling — thermal (TCC); longest episode since boot 4.2 s');
-});
-
-// The reason it appears only beside a throttle: on screen while nothing is
-// happening it would read as current state, and a machine that throttled badly
-// three suspends ago would look like a machine throttling now.
-test('a machine that is not throttling is told nothing about its history', () => {
-    const quiet = new Thresholds(120, 125);
-    const idle = {...withMax([10], 9000), throttlePointC: 100};
-    const verdict = assessCpu(idle, withMax([10], 9000), {packageTempC: 60, thresholds: quiet});
-    assert.equal(verdict.level, Confidence.LOW);
-    assert.doesNotMatch(verdict.detail, /since boot/);
-});
-
-test('a machine with nothing on record says nothing rather than "0 ms"', () => {
-    for (const maxMs of [0, null, undefined]) {
-        const verdict = assessCpu(withMax([11], maxMs), withMax([10], maxMs), context);
-        assert.equal(verdict.detail, '1 of 1 cores throttling — thermal (TCC)', String(maxMs));
-    }
-});
-
-test('the worst of every core is what is reported, not the first', () => {
-    const now = {cores: [[{...cpu(11), maxMs: 300}], [{...cpu(5), maxMs: 12_000}]],
-        packageTempC: 60};
-    const before = {cores: [[{...cpu(10), maxMs: 300}], [{...cpu(5), maxMs: 12_000}]],
-        packageTempC: 60};
-    assert.match(assessCpu(now, before, context).detail, /longest episode since boot 12 s/);
-});
-
-// Core and package are two levels of one event, and the question is neither
-// which nor how many but how long the worst lasted.
-test('the package figure counts too, and the larger of the two wins', () => {
-    const reading = over => ({cores: [[{...cpu(11), maxMs: 800}]], packageTempC: 60, ...over});
-    const before = {cores: [[{...cpu(10), maxMs: 800}]], packageTempC: 60};
-
-    assert.match(assessCpu(reading({packageMaxMs: [5000, 5000]}), before, context).detail,
-        /longest episode since boot 5.0 s/);
-    assert.match(assessCpu(reading({packageMaxMs: [200, 200]}), before, context).detail,
-        /longest episode since boot 800 ms/);
-});
-
-// An offline CPU's thermal_throttle attributes emit an empty string, which the
-// port's strict parser reports as null. A parked CPU must not drag the maximum
-// down to nothing.
-test('an unreadable figure is skipped, not treated as zero', () => {
-    const now = {cores: [[{...cpu(11), maxMs: null}, {...cpu(11), maxMs: 6000}]],
-        packageTempC: 60};
-    const before = {cores: [[{...cpu(10), maxMs: null}, {...cpu(10), maxMs: 6000}]],
-        packageTempC: 60};
-    assert.match(assessCpu(now, before, context).detail, /longest episode since boot 6.0 s/);
-});
-
-test('the package-only and lingering-episode verdicts carry it as well', () => {
-    const shape = over => ({cores: [[cpu(10)]], packageTempC: 60, ...over});
-
-    const packageTripped = assessCpu(
-        shape({packageEpisodes: [4], packageMaxMs: [7500]}),
-        shape({packageEpisodes: [3], packageMaxMs: [7500]}), context);
-    assert.equal(packageTripped.detail,
-        'CPU package throttling — thermal (TCC); longest episode since boot 7.5 s');
-
-    const justEnded = assessCpu(
-        {cores: [[{episodes: 10, totalMs: 900, maxMs: 900}]], packageTempC: 60},
-        {cores: [[{episodes: 10, totalMs: 0, maxMs: 900}]], packageTempC: 60}, context);
-    assert.equal(justEnded.detail,
-        '900 ms throttled since the last poll — thermal (TCC); '
-        + 'longest episode since boot 900 ms');
-});
-
 // ── The thermal target ─────────────────────────────────────────────────────
 //
 // `coretemp` fills `tempN_max` with ttarget: TjMax minus the offset in bits
@@ -723,4 +626,20 @@ test('a core past its own target says so, naming both of its numbers', () => {
     assert.equal(verdict.detail,
         'Core 1 at 96°C, 4°C below its throttle point (100°C) '
         + 'and past the 94°C it aims to hold');
+});
+
+test('a CPU without a throttle point is judged by a typical one, and says so', () => {
+    const levelAt = tempC => assessCpu(thermal(tempC, null), undefined,
+        {...context, thresholds: NO_THRESHOLDS});
+    assert.equal(levelAt(87).level, Confidence.LOW);
+    assert.equal(levelAt(88).level, Confidence.MEDIUM);
+    assert.equal(levelAt(94).level, Confidence.HIGH);
+    assert.equal(levelAt(94).detail,
+        'No throttle point published, so judged by a typical 88°C');
+
+    // A throttle point, or a preference, takes its place entirely.
+    assert.equal(assessCpu(thermal(94, 125), undefined,
+        {...context, thresholds: NO_THRESHOLDS}).level, Confidence.LOW);
+    assert.equal(assessCpu(thermal(94, null), undefined,
+        {...context, thresholds: new Thresholds(100, 110)}).level, Confidence.LOW);
 });

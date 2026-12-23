@@ -53,9 +53,7 @@ function normalize(value) {
 
     // Optional projections are copied by name, so adding one to the Component
     // contract means adding it here too. That is deliberate — discovery vouches
-    // for a fixed shape rather than passing through whatever a driver returned —
-    // but it is also exactly how a projection can be added to an adapter, wired
-    // into the Monitor, and silently never arrive. It happened once.
+    // for a fixed shape rather than passing through whatever a driver returned.
     const projection = name => typeof value[name] === 'function'
         ? {[name]: reading => value[name](reading)}
         : {};

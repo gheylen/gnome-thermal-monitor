@@ -236,8 +236,13 @@ export default [
         // beside the ones `make test-gjs` globs — is still one of these.
         // `test/gjs/harness.js` is named for import rather than execution and
         // is listed alongside.
-        files: ['test/**/*.gjs.js', 'test/gjs/**/*.js'],
+        files: ['test/**/*.gjs.js', 'test/gjs/**/*.js', 'test/shell/**/*.js'],
         languageOptions: {globals: GJS_SCRIPT_GLOBALS},
         rules: {'no-restricted-imports': 'off'},
+    },
+    {
+        // Runs inside gnome-shell, which adds one global of its own.
+        files: ['test/shell/**/*.js'],
+        languageOptions: {globals: {global: 'readonly'}},
     },
 ];

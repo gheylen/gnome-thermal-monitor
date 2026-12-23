@@ -5,37 +5,63 @@
   <schema id="org.gnome.shell.extensions.thermal-throttle-monitor"
           path="/org/gnome/shell/extensions/thermal-throttle-monitor/">
 
+    <key name="custom-temperatures" type="b">
+      <default>false</default>
+      <summary>Warn at temperatures of your own</summary>
+      <description>When enabled, temp-warn and temp-crit add warnings to those based on the hardware's own throttle point.</description>
+    </key>
+
     <key name="temp-warn" type="i">
       <default>88</default>
       <range min="50" max="125"/>
       <summary>Warning temperature (°C)</summary>
-      <description>Panel indicator turns amber at or above this temperature. This is an additional warning: the CPU's own throttle point (TjMax) is read from the kernel and reported independently of this value. Set it above this CPU's throttle point to switch it off.</description>
+      <description>With custom-temperatures, report the CPU or an AMD GPU as Warm at or above this temperature, even where the hardware still has headroom.</description>
     </key>
 
     <key name="temp-crit" type="i">
       <default>94</default>
       <range min="50" max="125"/>
       <summary>Critical temperature (°C)</summary>
-      <description>Panel indicator turns orange-red at or above this temperature. The red is kept for a throttle a kernel counter confirmed. This is an additional warning: the CPU's own throttle point (TjMax) is read from the kernel and reported independently of this value. Set it above this CPU's throttle point to switch it off.</description>
+      <description>With custom-temperatures, report the CPU or an AMD GPU as Hot at or above this temperature, even where the hardware still has headroom. Never reported as Throttled: only a hardware counter does that.</description>
     </key>
 
     <key name="poll-interval" type="i">
       <default>10</default>
       <range min="1" max="60"/>
       <summary>Poll interval (seconds)</summary>
-      <description>How often to read thermal sensors and throttle counters. Capped at 60 seconds: the CPU throttle counters are read as deltas between polls, so a longer interval would attribute a burst to a window far larger than the burst itself. Floored at 1 second because the NPU driver documents that as the shortest period at which its busy-time counter can be read without affecting job submission.</description>
+      <description>How often to read the sensors and counters. At most 60 seconds, because throttling is reported per interval; at least 1 second, the shortest period at which the NPU driver's busy counter can be read without affecting job submission.</description>
+    </key>
+
+    <key name="show-temperature" type="b">
+      <default>true</default>
+      <summary>Show the CPU temperature in the panel</summary>
+      <description>When disabled, the panel shows the icon alone.</description>
     </key>
 
     <key name="hide-when-nominal" type="b">
       <default>false</default>
-      <summary>Hide the indicator when nothing is throttling</summary>
-      <description>When enabled, the panel indicator is hidden while all components are nominal, and reappears on a warning or confirmed throttle event.</description>
+      <summary>Hide the indicator while everything is nominal</summary>
+      <description>When enabled, the indicator appears only while something is Warm, Hot or Throttled.</description>
+    </key>
+
+    <key name="linger-seconds" type="i">
+      <default>30</default>
+      <range min="0" max="600"/>
+      <summary>How long throttling stays visible (seconds)</summary>
+      <description>The panel keeps showing Throttled for this long after the last event, so that a short burst is not missed.</description>
     </key>
 
     <key name="notify-on-throttle" type="b">
       <default>false</default>
-      <summary>Send a notification on confirmed throttling</summary>
-      <description>When enabled, a desktop notification is shown when a confirmed thermal throttle event begins.</description>
+      <summary>Send a notification when throttling begins</summary>
+      <description>Only throttling recorded by a hardware counter sends a notification.</description>
+    </key>
+
+    <key name="notify-interval" type="i">
+      <default>10</default>
+      <range min="1" max="240"/>
+      <summary>Minimum time between notifications (minutes)</summary>
+      <description>Throttling that begins again within this time does not send another notification.</description>
     </key>
 
   </schema>

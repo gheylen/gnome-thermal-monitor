@@ -20,8 +20,7 @@
 // The throttle status amdgpu does have lives in `gpu_metrics`, a versioned
 // binary struct rather than a text attribute. Parsing a kernel ABI whose layout
 // changes with the firmware, in order to raise a verdict to CONFIRMED, is
-// exactly the kind of claim this project refuses to make cheaply — see
-// BACKLOG.md.
+// exactly the kind of claim this project refuses to make cheaply.
 
 import {Confidence} from './confidence.js';
 import {assessHeadroom, tightestSensor} from './temperature.js';
@@ -41,8 +40,7 @@ import {assessHeadroom, tightestSensor} from './temperature.js';
  * which is strong evidence and still not a counter of events that happened.
  *
  * The clock is reported and never judged. amdgpu publishes `freq1_input` but no
- * maximum beside it, so there is no ceiling to measure against — and this
- * project has already once painted a frequency it could not explain as heat.
+ * maximum beside it, so there is no ceiling to measure against.
  *
  * @param {GpuTemperatureReading|null} reading
  * @param {GpuTemperatureReading|null|undefined} _previous  Unused: every signal is instantaneous.

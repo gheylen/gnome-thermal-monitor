@@ -10,23 +10,24 @@
 import {Confidence, isThrottling} from './domain/confidence.js';
 
 /**
- * Popup badges.  The filled-block ramp gives the confidence level a shape you
- * can read at a glance without relying on colour alone.
+ * What each level is called on screen.  "Throttled" is reserved for the level a
+ * hardware counter earns; everything below it describes heat, not throttling.
  *
  * @type {Readonly<Record<import('./domain/confidence.js').Level, string>>}
  */
-export const BADGES = Object.freeze({
-    [Confidence.CONFIRMED]: '████ CONFIRMED',
-    [Confidence.HIGH]:      '███░ HIGH',
-    [Confidence.MEDIUM]:    '██░░ MEDIUM',
-    [Confidence.LOW]:       '█░░░ LOW',
-    [Confidence.IDLE]:      '░░░░ IDLE',
-    [Confidence.UNKNOWN]:   '░░░░ —',
+export const STATES = Object.freeze({
+    [Confidence.CONFIRMED]: 'Throttled',
+    [Confidence.HIGH]:      'Hot',
+    [Confidence.MEDIUM]:    'Warm',
+    [Confidence.LOW]:       'Nominal',
+    [Confidence.IDLE]:      'Idle',
+    [Confidence.UNKNOWN]:   'No data',
 });
 
 /**
- * Panel label CSS classes; see stylesheet.css.  One class per level so a shell
- * theme can restyle a single level without forking the extension.
+ * One CSS class per level, shared by the panel button and the popup's state
+ * labels, so a shell theme can restyle a level without forking; see
+ * stylesheet.css.
  *
  * @type {Readonly<Record<import('./domain/confidence.js').Level, string>>}
  */
@@ -39,23 +40,7 @@ export const STYLE_CLASSES = Object.freeze({
     [Confidence.UNKNOWN]:   'ttm-unknown',
 });
 
-/** Spoken form of each level, for accessible names. */
-const SPOKEN = Object.freeze({
-    [Confidence.CONFIRMED]: 'throttling',
-    [Confidence.HIGH]:      'thermal warning',
-    [Confidence.MEDIUM]:    'temperature elevated',
-    [Confidence.LOW]:       'nominal',
-    [Confidence.IDLE]:      'idle',
-    [Confidence.UNKNOWN]:   'no sensor data',
-});
-
-/**
- * Levels that warrant the alert glyph rather than the neutral dot.
- *
- * Both are worth looking at, and the glyph says so. What separates them is the
- * colour, which is the whole point: `.ttm-confirmed` is the error red a counter
- * earns, `.ttm-high` is a step short of it.
- */
+/** Levels that swap the panel's thermometer for a warning sign. */
 const ALERT = new Set([Confidence.CONFIRMED, Confidence.HIGH]);
 
 const temperatureText = temperatureC => temperatureC !== null ? `${temperatureC}°C` : '?°C';
@@ -82,9 +67,9 @@ export function truncate(text, limit) {
  * How wide a popup section heading may get.
  *
  * Some headings are built from kernel text — the xe adapter names a GT after
- * `gtidle/name` when it does not recognise the engine role — and a popup menu
- * item does not wrap, so an unexpectedly long value would stretch the menu off
- * the screen. Every adapter's title passes through here, so a future backend
+ * `gtidle/name` when it does not recognise the engine role — and a heading
+ * does not wrap, so an unexpectedly long value would push the state
+ * label out of the row. Every adapter's title passes through here, so a future backend
  * that puts a sysfs string in a title inherits the same bound.
  */
 const MAX_TITLE_LENGTH = 40;
@@ -93,7 +78,7 @@ const MAX_TITLE_LENGTH = 40;
  * @param {import('./domain/confidence.js').Level} level
  * @returns {string}
  */
-export const badgeFor = level => BADGES[level] ?? BADGES[Confidence.UNKNOWN];
+export const stateFor = level => STATES[level] ?? STATES[Confidence.UNKNOWN];
 
 /**
  * @param {import('./domain/confidence.js').Level} level
@@ -102,14 +87,17 @@ export const badgeFor = level => BADGES[level] ?? BADGES[Confidence.UNKNOWN];
 export const styleClassFor = level => STYLE_CLASSES[level] ?? STYLE_CLASSES[Confidence.UNKNOWN];
 
 /**
+ * @param {import('./domain/confidence.js').Level} level
+ * @returns {boolean} true when the panel shows the warning sign.
+ */
+export const isAlert = level => ALERT.has(level);
+
+/**
  * A machine this extension has nothing to say about.
  *
  * Distinct from a sensor that failed, and the panel must not conflate them:
  * "?°C" claims there is a temperature somewhere that could not be read, which
- * on a VM or a container — where no `coretemp`, no DRM node and no accel device
- * exist at all — is a sentence about hardware that is not there. The popup says
- * "No supported hardware found"; this is the two characters of panel that have
- * to agree with it.
+ * on a VM or a container is a sentence about hardware that is not there.
  */
 const NOTHING_TO_REPORT = '—';
 
@@ -117,49 +105,67 @@ const NOTHING_TO_REPORT = '—';
 const foundNothing = ({components}) => Array.isArray(components) && components.length === 0;
 
 /**
- * The top-bar text: state glyph, package temperature, and — when the CPU is
- * throttling — how many cores.
+ * The panel is held at CONFIRMED for a while after a burst ends, and during that
+ * window no component is throttling any more.
  *
  * @param {import('./domain/monitor.js').Snapshot} snapshot
- * @returns {string}
+ * @returns {boolean}
  */
-export function panelLabel(snapshot) {
-    const {level, temperatureC, throttlingCount} = snapshot;
-    const glyph = ALERT.has(level) ? '⚠' : '●';
-    if (foundNothing(snapshot)) return `${glyph} ${NOTHING_TO_REPORT}`;
+const isLingering = ({level, components}) =>
+    isThrottling(level) && Array.isArray(components)
+    && !components.some(component => isThrottling(component.level));
+
+/**
+ * The top-bar text: package temperature and, when the CPU is throttling, how
+ * many cores.
+ *
+ * @param {import('./domain/monitor.js').Snapshot} snapshot
+ * @param {boolean} [showTemperature]
+ * @returns {string} '' for the icon alone.
+ */
+export function panelLabel(snapshot, showTemperature = true) {
+    if (!showTemperature) return '';
+    if (foundNothing(snapshot)) return NOTHING_TO_REPORT;
+    const {temperatureC, throttlingCount} = snapshot;
     const count = throttlingCount ? ` (${throttlingCount})` : '';
-    return `${glyph} ${temperatureText(temperatureC)}${count}`;
+    return `${temperatureText(temperatureC)}${count}`;
 }
 
 /**
- * Screen-reader text for the panel button.  The glyph and colour carry the
- * state visually; this carries it otherwise.
+ * Screen-reader text for the panel button, which otherwise carries its state in
+ * an icon and a colour.
  *
  * @param {import('./domain/monitor.js').Snapshot} snapshot
  * @returns {string}
  */
 export function panelAccessibleName(snapshot) {
-    const {level, temperatureC, throttlingCount} = snapshot;
     if (foundNothing(snapshot))
         return 'Thermal throttle monitor: no supported hardware found';
 
-    const state = SPOKEN[level] ?? SPOKEN[Confidence.UNKNOWN];
+    const {level, temperatureC, throttlingCount} = snapshot;
+    const state = isLingering(snapshot) ? 'throttled moments ago' : stateFor(level).toLowerCase();
     const temperature = temperatureC !== null ? `, CPU ${temperatureC} degrees Celsius` : '';
-    // The visual label carries this as "(3)", which reads as nothing useful
-    // aloud. Spelling it out is the whole reason this function exists: a
-    // screen-reader user should not get less than the panel shows.
     const count = throttlingCount
-        ? `, ${throttlingCount} core${throttlingCount === 1 ? '' : 's'} throttling`
+        ? `, ${throttlingCount} core${throttlingCount === 1 ? '' : 's'} throttled`
         : '';
     return `Thermal throttle monitor: ${state}${temperature}${count}`;
 }
 
 /**
+ * Why the panel is red while every component below reads calm.
+ *
+ * @param {import('./domain/monitor.js').Snapshot} snapshot
+ * @returns {string} '' when the panel needs no explaining.
+ */
+export const lingerNote = snapshot =>
+    isLingering(snapshot) ? 'Throttled moments ago, now recovered' : '';
+
+/**
  * The heading for one component's popup section.
  *
  * Internal whitespace is collapsed as well as trimmed. Some headings are built
- * from kernel text, `readText` only strips the ends, and a `PopupMenuItem` is a
- * single line: an embedded newline would render as a gap or a box rather than
+ * from kernel text, `readText` only strips the ends, and a heading is a single
+ * line: an embedded newline would render as a gap or a box rather than
  * wrapping, and the length bound would be counting characters the user cannot
  * see. One space is the only whitespace a heading can usefully contain.
  *
@@ -173,31 +179,30 @@ export function sectionTitle(title) {
 }
 
 /**
- * The two popup lines for one component.  The section heading is drawn
- * separately by the shell adapter, so neither line repeats it.
+ * One component's popup row, as the parts the shell adapter lays out.
  *
- * `spoken` carries the same information without the block-glyph badge, which
- * a screen reader would otherwise announce four black squares at a time.
+ * `reading` is the rule's own headline, dropped where it would only repeat the
+ * state beside it ("Idle … Idle").  `spoken` is the whole row as one sentence,
+ * because a screen reader is given the row rather than its labels.
  *
- * @param {import('./domain/monitor.js').Verdict} verdict
- * @returns {{status: string, detail: string, spoken: string}}
+ * @param {{title: string} & import('./domain/monitor.js').Verdict} component
+ * @returns {{title: string, reading: string, state: string, detail: string, spoken: string}}
  */
-export function componentLines({level, summary, detail}) {
-    const state = SPOKEN[level] ?? SPOKEN[Confidence.UNKNOWN];
+export function componentRow({title, level, summary, detail}) {
+    const heading = sectionTitle(title);
+    const state = stateFor(level);
+    const reading = summary === state ? '' : summary;
     return {
-        status: `${badgeFor(level)}   ${summary}`,
-        detail: detail ? `  ${detail}` : '',
-        spoken: [state, summary, detail].filter(Boolean).join(', '),
+        title: heading,
+        reading,
+        state,
+        detail,
+        spoken: `${heading}: ${[state, reading, detail].filter(Boolean).join(', ')}`,
     };
 }
 
 /**
  * The title and body of the "something is throttling" notification.
- *
- * Here rather than in `extension.js` for the reason everything else user-visible
- * is: this is wording, and `extension.js` is the one file no test can execute.
- * What is left there is the two shell API calls, which no test could execute
- * either way.
  *
  * The component's own heading is bounded exactly as the popup's is — it can be
  * built from a kernel string, and a notification body is not a place to find
@@ -217,3 +222,16 @@ export function throttleNotification({components}) {
             : 'A component is thermally throttling.',
     };
 }
+
+/**
+ * Whether a poll deserves a notification: throttling began, and the last one was
+ * long enough ago.  A machine that throttles in bursts begins again every minute.
+ *
+ * @param {import('./domain/monitor.js').Snapshot} snapshot
+ * @param {number|null} lastNotifiedMs  Null when none was sent yet.
+ * @param {number} nowMs
+ * @param {number} intervalMs
+ * @returns {boolean}
+ */
+export const notificationDue = ({throttleStarted}, lastNotifiedMs, nowMs, intervalMs) =>
+    throttleStarted && (lastNotifiedMs === null || nowMs - lastNotifiedMs >= intervalMs);

@@ -5,7 +5,7 @@
 // the journal, and everything the extension ever says about itself goes through
 // it — including the lines a bug report is asked to paste back.
 //
-// The prefix is the contract: README and CONTRIBUTING both tell users to run
+// The prefix is the contract: the README tells users to run
 // `journalctl … | grep ThermalThrottleMonitor`, and a message that does not
 // carry it is invisible to the person trying to report the bug.
 

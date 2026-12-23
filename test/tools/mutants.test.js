@@ -44,7 +44,7 @@ test('every mutant is shaped like one', () => {
         assert.notEqual(mutant.from, '', `${where} — an empty anchor matches everywhere`);
         assert.notEqual(mutant.from, mutant.to, `${where} — replacing text with itself tests nothing`);
         assert.deepEqual(Object.keys(mutant).filter(key =>
-            !['file', 'from', 'to', 'describes', 'suite'].includes(key)), [],
+            !['file', 'from', 'to', 'describes', 'suite', 'control'].includes(key)), [],
         `${where} — unknown field, which the runner would ignore`);
     }
 });
@@ -63,6 +63,17 @@ test('every anchor is still present in its file', () => {
         .map(mutant => `${mutant.describes} (${mutant.file})`);
     assert.deepEqual(stale, [],
         `re-anchor these on the code as it is now:\n  ${stale.join('\n  ')}`);
+});
+
+// The runner once reported every mutant killed because this very file ran inside
+// the mutated tree and noticed the missing anchor. A control is an edit that
+// changes nothing, so a run in which one dies is void.
+test('each runtime has a control that must survive', () => {
+    const controls = mutants.filter(mutant => mutant.control);
+    assert.deepEqual(controls.map(mutant => mutant.suite ?? 'node').sort(), ['gjs', 'node']);
+    for (const {from, to, describes} of controls)
+        assert.ok(from.startsWith('//') && to.startsWith('//') && !to.includes('\n'),
+            `${describes} must only touch a comment`);
 });
 
 test('two mutants never share a description', () => {

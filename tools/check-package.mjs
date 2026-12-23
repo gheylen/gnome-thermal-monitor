@@ -165,6 +165,23 @@ export async function checkPackage(root) {
     for (const compiled of schemas.filter(name => name.endsWith('gschemas.compiled')))
         problems.push(`${compiled} is a build artifact and should not be packaged`);
 
+    // Icons are named by a string rather than imported, so nothing above sees
+    // them, and a missing one draws as an empty space rather than failing.
+    const named = new Set(ENTRY_POINTS.flatMap(entry => {
+        try {
+            return [...readFileSync(join(root, entry), 'utf8').matchAll(/'([\w-]+\.svg)'/g)]
+                .map(match => `icons/${match[1]}`);
+        } catch {
+            return []; // already reported as a missing entry point
+        }
+    }));
+    const icons = new Set();
+    for await (const found of glob('icons/*', {cwd: root})) icons.add(found);
+    for (const icon of named)
+        if (!icons.has(icon)) problems.push(`${icon} is missing from the package`);
+    for (const icon of icons)
+        if (!named.has(icon)) problems.push(`${icon} is in the package but nothing names it`);
+
     return {problems, moduleCount: reached.size};
 }
 

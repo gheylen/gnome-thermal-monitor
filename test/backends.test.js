@@ -1,0 +1,98 @@
+// SPDX-FileCopyrightText: 2026 G Heylen
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// What every backend owes the rest of the extension, asked of each one in the
+// registry, so that a new backend is held to it without writing a test; and the
+// worked example in CONTRIBUTING.md, run rather than trusted.
+
+import assert from 'node:assert/strict';
+import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {test} from 'node:test';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+
+import {Confidence} from '../src/domain/confidence.js';
+import {discoverComponents} from '../src/domain/discovery.js';
+import {Monitor} from '../src/domain/monitor.js';
+import {NO_THRESHOLDS} from '../src/domain/thresholds.js';
+import {DRIVERS} from '../src/hardware/index.js';
+import {makeSysfs} from '../src/sysfs/port.js';
+import {fakeSysfs, filesIn} from './helpers/fake-sysfs.js';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const LEVELS = new Set(Object.values(Confidence));
+
+/** A sysfs in which every path exists, is bound to `driver`, and says `text`. */
+const hostile = (driver, text) => makeSysfs({
+    readText: path => path.endsWith('/name') && path.includes('hwmon') ? driver : text,
+    list: path => path.split('/').length > 9 ? [] : [
+        'cpu0', 'cpu1', 'hwmon0', '0000:00:02.0', 'card0', 'tile0', 'gt0', 'gt1', 'freq0',
+        'accel0', 'temp1_input', 'temp1_label', 'reason_thermal', 'reason_prochot',
+    ],
+    driverOf: () => driver,
+});
+
+/** Kernel driver names a backend looks for.  Add yours here. */
+const KERNEL_DRIVERS = ['coretemp', 'k10temp', 'amdgpu', 'xe', 'i915', 'intel_vpu'];
+
+/** Absent hardware yields nothing, and no sysfs content makes a backend throw. */
+function assertContract(driver, kernelDrivers) {
+    assert.match(driver.category, /^[a-z]+$/);
+    assert.deepEqual(driver.discover(fakeSysfs()), []);
+
+    const context =
+        {packageTempC: null, packageThrottlePointC: null, thresholds: NO_THRESHOLDS};
+    const machines = kernelDrivers.flatMap(name =>
+        ['', 'nonsense', '-1', '0', '1', '99999999999999999999', null]
+            .map(text => hostile(name, text)));
+    const components = machines.flatMap(sysfs => driver.discover(sysfs));
+    assert.ok(components.length > 0,
+        `${driver.name} was never discovered: is its kernel driver in KERNEL_DRIVERS?`);
+
+    for (const component of components) {
+        const {id} = component;
+        assert.match(id, new RegExp(`^${driver.category}:[a-z0-9]+(:\\S+)?$`));
+        const reading = component.read();
+        assert.equal(component.assess(null, reading, context).level, Confidence.UNKNOWN,
+            `${id}: no reading, no claim`);
+        for (const previous of [undefined, null, reading]) {
+            const {level, summary, detail} =
+                component.assess(reading, previous, context);
+            assert.ok(LEVELS.has(level), `${id}: ${level}`);
+            assert.doesNotMatch(`${summary} ${detail}`, /undefined|NaN|null|Infinity/, id);
+        }
+    }
+}
+
+for (const driver of DRIVERS)
+    test(`${driver.name} honours the backend contract`, () =>
+        assertContract(driver, KERNEL_DRIVERS));
+
+test('the worked example in CONTRIBUTING.md works as printed', async t => {
+    const [rule, adapter] = [...readFileSync(join(root, 'CONTRIBUTING.md'), 'utf8')
+        .matchAll(/^```js\n(.*?)^```/gms)].map(match => match[1]);
+    const copy = mkdtempSync(join(tmpdir(), 'ttm-example-'));
+    t.after(() => rmSync(copy, {recursive: true, force: true}));
+    cpSync(join(root, 'src'), join(copy, 'src'), {recursive: true});
+    writeFileSync(join(copy, 'package.json'), '{"type": "module"}');
+    writeFileSync(join(copy, 'src/domain/mine.js'), rule);
+    writeFileSync(join(copy, 'src/hardware/mine.js'), adapter);
+    const {default: mine} = await import(pathToFileURL(join(copy, 'src/hardware/mine.js')));
+
+    assertContract(mine, ['mine']);
+
+    const device = '/sys/devices/platform/mine';
+    const files = filesIn(device, {temp1_input: 60_000, temp1_crit: 100_000, throttle_count: 0});
+    const sysfs = fakeSysfs({files, links: {[`${device}/driver`]: '../drivers/mine'}});
+    const {components} = discoverComponents([mine], sysfs);
+    const monitor = new Monitor(components, {now: () => 0, lingerMs: 0});
+    const verdict = () => monitor.poll(NO_THRESHOLDS).components[0];
+
+    assert.equal(verdict().level, Confidence.LOW);
+    files[`${device}/temp1_input`] = '95000';
+    assert.deepEqual([verdict().level, verdict().detail],
+        [Confidence.MEDIUM, '5°C below the throttle point (100°C)']);
+    files[`${device}/throttle_count`] = '1';
+    assert.equal(verdict().level, Confidence.CONFIRMED);
+});

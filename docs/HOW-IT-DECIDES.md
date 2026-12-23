@@ -1,0 +1,91 @@
+# How it decides
+
+What the extension reads, and why each reading earns the state it does. File
+names refer to the Linux kernel source.
+
+## CPU: Throttled
+
+Intel CPUs publish these under
+`/sys/devices/system/cpu/cpu*/thermal_throttle/`, written by the kernel's thermal
+interrupt handler (`therm_throt.c`):
+
+| Counter | Moves when | Used for |
+|---|---|---|
+| `core_throttle_count` | a core starts throttling | how many cores throttled |
+| `core_throttle_total_time_ms` | an episode ends | how long the worst core spent throttled |
+| `package_throttle_count` | the package as a whole starts throttling | a trip that no single core reached |
+
+Both core counters are needed. The count alone misses an episode that started
+before the last check and has just ended. The time alone stays still during a
+long episode and moves only once it is over.
+
+These are counters, not a "throttling now" flag, so the popup says "since the
+last check". The time is the sum of every episode that ended in that interval.
+An episode that began earlier brings its whole length with it, so the time can be
+longer than the interval.
+
+The kernel names the underlying bit `THERM_STATUS_PROCHOT`, but in Intel's manual
+it is *Thermal Status*: the core reached the temperature at which its thermal
+control circuit engages. The external PROCHOT# pin, which a voltage regulator can
+pull for reasons unrelated to heat, is a different bit. Power limits have their
+own counters, which are not read, because a power limit is not heat.
+
+Cores are physical cores, grouped by the kernel's `core_cpus_list`, so two
+threads of one core count once.
+
+## CPU: Hot and Warm
+
+When no counter moved, the popup shows the headroom: how far each sensor is below
+its own throttle point. `coretemp` publishes that point (TjMax) as `tempN_crit`.
+It computes the temperature by subtracting the sensor's reading from the same
+number, so the difference is exact even where the kernel had to guess TjMax.
+
+The package and every core are each measured against their own point, and the
+closest one is reported. A single core can be hotter than the package sensor
+shows.
+
+*Warm* starts 10 °C below the throttle point. The kernel draws the line in the
+same place: `therm_throt.c` ignores throttle interrupts from further away as
+spikes. On a CPU that publishes a target temperature below its throttle point,
+passing that target is also *Warm*.
+
+Custom temperatures, off by default, are compared with the package temperature. The
+worse of the two judgements wins, and the popup says when it was your setting that
+spoke.
+
+## Intel GPU
+
+The `xe` and `i915` drivers publish the reasons for which the GPU is being held
+back. PROCHOT is *Throttled*. Any other thermal reason, such as a voltage
+regulator alert, is *Hot*. Power and current limits are neither: a laptop GPU sits
+at its power limit under almost any real load.
+
+The clock shown is the one the GPU is running at, not the one requested of it. A
+maximum lowered by software, for example by a battery-saving tool, is shown as
+"Frequency limited" and stays *Nominal*.
+
+A suspended GPU is not woken to be read.
+
+## Intel NPU
+
+The NPU publishes its clock and its busy time, and nothing about throttling.
+Running below maximum is just as consistent with a light workload, so an active
+NPU is never more than *Nominal*. If the CPU, which shares its die, is close to its
+throttle point, the popup mentions that.
+
+## AMD
+
+`amdgpu` publishes a critical point for each of its sensors, and those are judged
+like the CPU's headroom above. `k10temp` publishes one only on CPUs older than
+Zen; on Zen there is no throttle point to measure against, so the
+CPU counts as *Warm* from 88 °C and *Hot* from 94 °C unless you set your own. The popup
+says that this is an assumption. Neither driver publishes a throttle counter that can be read as
+text, so AMD hardware stops at *Hot*.
+
+## Tested on
+
+| Machine | Kernel, GNOME | Observed |
+|---|---|---|
+| Intel Core Ultra 7 268V (Lunar Lake) | 7.3.9, 51 | CPU core throttling reported, with core counts and times. Both `xe` GPU engines and the NPU found and read. No GPU throttling seen. |
+
+[Checking on real hardware](HARDWARE-CHECK.md) explains how to add yours.

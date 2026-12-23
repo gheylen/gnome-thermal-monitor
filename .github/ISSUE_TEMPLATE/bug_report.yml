@@ -21,7 +21,7 @@ body:
     attributes:
       label: GNOME Shell version
       description: "Output of: gnome-shell --version"
-      placeholder: "GNOME Shell 50.2"
+      placeholder: "GNOME Shell 51.0"
     validations:
       required: true
 
@@ -59,8 +59,8 @@ body:
     attributes:
       label: Popup detail
       description: >
-        If a component is reporting the wrong thing, the two lines from its
-        popup section — and, if you can, the contents of the sysfs file it
+        If a component is reporting the wrong thing, the text of its
+        popup row — and, if you can, the contents of the sysfs file it
         reads — are what let us turn this into a failing test.
       render: shell
     validations:
@@ -81,9 +81,7 @@ body:
 
         That runs the real hardware registry against your actual /sys and
         prints the verdicts the panel would show, including which categories
-        found nothing and why. Every rule here has been checked against kernel
-        source and against described machines; this is the only thing that
-        reports what real silicon does.
+        found nothing and why.
       render: shell
     validations:
       required: false
