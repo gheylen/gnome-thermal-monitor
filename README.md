@@ -7,12 +7,12 @@
 A GNOME Shell extension that tells you when your CPU or GPU is *actually*
 throttling. It reads what the hardware itself reports, instead of guessing from a
 temperature. That works on Intel. On AMD it warns by temperature, and by the thermal
-limits that a Radeon GPU reports.
+limits that newer Radeon GPUs report.
 
 <img src="assets/screenshot.png" width="400" alt="The panel shows a red pill reading 95°C (2). The popup lists the CPU as Throttled, with two of eight cores throttled since the last check, and two GPU engines and the NPU as Idle.">
 
 A CPU at 91 °C may be running at full speed, and one at 88 °C may not be: the
-temperature at which a processor slows itself down ranges from 85 °C to 125 °C
+temperature at which a processor slows itself down ranges from 70 °C to 125 °C
 between models. So this extension reports two separate things: whether the
 hardware *did* throttle, and how many degrees are left before it will.
 
@@ -22,7 +22,7 @@ hardware *did* throttle, and how many degrees are left before it will.
 |---|---|---|
 | ![Filled red pill](assets/panel-throttled.png) | **Throttled** | The hardware reported that it throttled itself. The number in brackets is how many CPU cores. Stays up for a while afterwards, so a short burst is not missed. |
 | ![Orange outline](assets/panel-hot.png) | **Hot** | A sensor is at its throttle point, a GPU reports a thermal limit, or a custom temperature was reached. |
-| ![Amber outline](assets/panel-warm.png) | **Warm** | Within 10 °C of the throttle point, or at a custom temperature. |
+| ![Amber outline](assets/panel-warm.png) | **Warm** | Within 10 °C of the throttle point, above the maximum recommended for the CPU, or at a custom temperature. |
 | ![Plain text](assets/panel-nominal.png) | **Nominal** | Nothing thermal to report. |
 | | **Idle** | The component is powered down. |
 | | **No data** | A sensor is missing or unreadable. |
@@ -36,8 +36,8 @@ for the details of each component.
 | Component | Driver | Can report *Throttled* | |
 |---|---|---|---|
 | Intel CPU | `coretemp`, `thermal_throttle` | Yes, per core and package | |
-| Intel GPU | `xe` | Yes, from the driver's PROCHOT flag | |
-| Intel GPU | `i915` | Gen 11 and later, from the driver's PROCHOT flag | Experimental |
+| Intel GPU | `xe` | Yes, when the driver says that the GPU was forced to slow down (PROCHOT) | Tried, but not yet seen throttling |
+| Intel GPU | `i915` | The same, on Gen 11 and later | Experimental |
 | Intel NPU | `intel_vpu`, Linux 6.15 or later | No, the hardware does not publish it | |
 | AMD CPU | `k10temp` | No, up to *Hot* | Experimental |
 | AMD GPU | `amdgpu` | No, up to *Hot* | Experimental |
@@ -81,7 +81,7 @@ Choose **Settings** in the popup, or use the Extensions app.
 | Show Temperature | On | Turn off to show only the icon |
 | Hide When Nominal | Off | Appear only when something is warm, hot or throttled |
 | Keep Showing Throttling | 30 s | How long the panel stays red afterwards |
-| Notifications | Off | Send one when throttling begins, at most every 10 minutes unless you change that; unlocking the screen starts that time over. Intel only, because AMD hardware never reports *Throttled* |
+| Notifications | Off | Send one when throttling begins, at most every 10 minutes unless you change that. After unlocking the screen the next one comes at once. Intel only, because AMD hardware never reports *Throttled* |
 | Custom Temperatures | Off | Also warn at CPU and AMD GPU temperatures you choose |
 | Update Interval | 10 s | Time between hardware checks |
 

@@ -46,10 +46,7 @@ supply-chain integrity of the build and release pipeline.
 Every value read from `sysfs` is parsed
 strictly, and the test suite drives the hardware adapters against absent,
 empty, unreadable, and malformed inputs (`test/hardware/`, `test/sysfs/`)
-as well as against a real filesystem under GJS (`test/gjs/`). The rules are
-additionally checked by mutation testing (`make mutate`): a defect introduced
-deliberately must fail a test, so "the suite passes" means the suite would
-notice.
+as well as against a real filesystem under GJS (`test/gjs/`).
 
 For the pipeline: every GitHub Action is pinned to a commit SHA. `make check`,
 which needs no network and so is the gate a contributor runs, refuses a `uses:`

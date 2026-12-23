@@ -4,9 +4,6 @@
 // The two custom temperatures. They are independent settings, so they are put in
 // order here, once, rather than in every rule.
 
-/** Whether this is a usable temperature. */
-const isReading = tempC => typeof tempC === 'number' && Number.isFinite(tempC);
-
 export class Thresholds {
     #warnC;
     #critC;
@@ -36,7 +33,7 @@ export class Thresholds {
      * @returns {boolean} At or past the critical setting.
      */
     isCritical(tempC) {
-        return isReading(tempC) && tempC >= this.#critC;
+        return tempC !== null && tempC >= this.#critC;
     }
 
     /**
@@ -45,7 +42,7 @@ export class Thresholds {
      *   True for anything critical too: critical is a kind of warm.
      */
     isWarm(tempC) {
-        return isReading(tempC) && tempC >= this.#warnC;
+        return tempC !== null && tempC >= this.#warnC;
     }
 }
 

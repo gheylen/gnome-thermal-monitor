@@ -5,7 +5,7 @@
 //
 // Reading most GPU attributes resumes a suspended device, or fails until it is
 // awake.  `power/runtime_status` belongs to the driver model, not to the driver:
-// `rpm_status_show()` formats a field and returns.
+// `runtime_status_show()` formats a field and returns.
 
 /**
  * @param {import('../sysfs/port.js').Sysfs} sysfs

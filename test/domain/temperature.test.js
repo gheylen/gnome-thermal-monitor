@@ -83,14 +83,13 @@ test('at or past the trip point, the distance is not restated as a number', () =
         'mem at its throttle point (100°C)');
 });
 
-test('the target clause says what the platform does about that number', () => {
-    // "aims to hold" and "throttles at" are two different things, and a reader
-    // must not be able to mistake the first for a second trip point.
+test('the target clause says what that number is', () => {
+    // A reader must not be able to mistake it for a second trip point.
     assert.equal(describeHeadroom(sensor({tempC: 96, targetC: 94})),
-        '4°C below the throttle point (100°C) and past the 94°C it aims to hold');
+        '4°C below the throttle point (100°C) and past the recommended maximum (94°C)');
     assert.equal(describeHeadroom(sensor({label: 'edge', tempC: 96, targetC: 94})),
         'edge at 96°C, 4°C below its throttle point (100°C) '
-        + 'and past the 94°C it aims to hold');
+        + 'and past the recommended maximum (94°C)');
 });
 
 test('reaching the target counts, unless the trip point is the target', () => {

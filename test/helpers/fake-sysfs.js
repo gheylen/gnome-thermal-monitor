@@ -14,26 +14,13 @@ import {makeSysfs} from '../../src/sysfs/port.js';
  * @param {Record<string, string|Uint8Array>} [tree.files]  Absolute path → contents.
  * @param {Record<string, string>} [tree.links]   Absolute path → symlink target.
  * @param {string[]} [tree.unreadable]            Paths that exist but fail to read.
- * @param {(path: string) => void} [tree.onRead]   Called for every read of a
- *   file, present or not. Not for
- *   `list` or `driverOf`: those answer from the shape of the tree rather than
- *   from a file, and no claim in this suite is about them. Lets a test assert
- *   what an adapter did *not* touch — the only way to state a claim about reads
- *   that are expensive on real hardware, such as one that resumes a
- *   runtime-suspended GPU. A path → contents map has no side effects of its own,
- *   so without this the claim cannot be tested at all.
+ * @param {(path: string) => void} [tree.onRead]   Called for every read of a file,
+ *   present or not, so that a test can say what an adapter did *not* touch.
  * @returns {import('../../src/sysfs/port.js').Sysfs}
  */
 export function fakeSysfs({files = {}, links = {}, unreadable = [], onRead} = {}) {
-    // A fixture describes bytes on a disk, so every value is text. Caught here,
-    // where the path is in hand, rather than as `.trim is not a function` three
-    // frames inside an adapter — and caught rather than coerced, because a
-    // number in a fixture is a fixture that has stopped describing a file.
-    //
-    // `filesIn` below does coerce, deliberately: writing `temp1_input: 55_000`
-    // is how a described machine reads, and that helper is the one place where
-    // the number is obviously being turned into the file's contents. A number
-    // reaching this map directly has been through no such step.
+    // Refused rather than coerced: a number here is a fixture that no longer describes
+    // a file. `filesIn` below is where numbers become text.
     for (const [path, contents] of Object.entries(files))
         if (typeof contents !== 'string' && !(contents instanceof Uint8Array))
             throw new TypeError(

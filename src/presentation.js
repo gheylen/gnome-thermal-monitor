@@ -63,8 +63,8 @@ export const isAlert = level => ALERT.has(level);
 /** No supported hardware. "?°C" would claim a sensor that could not be read. */
 const NOTHING_TO_REPORT = '—';
 
-/** @param {{components?: unknown[]}} snapshot @returns {boolean} */
-const foundNothing = ({components}) => Array.isArray(components) && components.length === 0;
+/** @param {import('./domain/monitor.js').Snapshot} snapshot @returns {boolean} */
+const foundNothing = ({components}) => components.length === 0;
 
 /**
  * The panel is held at CONFIRMED for a while after a burst ends, and during that
@@ -74,8 +74,7 @@ const foundNothing = ({components}) => Array.isArray(components) && components.l
  * @returns {boolean}
  */
 const isLingering = ({level, components}) =>
-    isThrottling(level) && Array.isArray(components)
-    && !components.some(component => isThrottling(component.level));
+    isThrottling(level) && !components.some(component => isThrottling(component.level));
 
 /**
  * The top-bar text: package temperature and, when the CPU is throttling, how
@@ -147,15 +146,10 @@ export function componentRow({title, level, summary, detail}) {
 /**
  * The title and body of the "something is throttling" notification.
  *
- * @param {import('./domain/monitor.js').Snapshot} snapshot
+ * @param {import('./domain/monitor.js').Snapshot} snapshot  With a throttling component.
  * @returns {{title: string, body: string}}
  */
 export function throttleNotification({components}) {
-    const culprit = (components ?? []).find(component => isThrottling(component.level));
-    return {
-        title: 'Throttling detected',
-        body: culprit
-            ? `${culprit.title}: ${culprit.detail || culprit.summary}`
-            : 'A component is throttling.',
-    };
+    const {title, summary, detail} = components.find(component => isThrottling(component.level));
+    return {title: 'Throttling detected', body: `${title}: ${detail || summary}`};
 }

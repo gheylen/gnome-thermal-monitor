@@ -76,7 +76,7 @@ const CONCRETE_IS_REFUSED = [
     ['src/log.js', './presentation.js'],
     // Dependencies point inwards, so no layer may reach an entry point. Both
     // hold something a layer would like — `extension.js` the live settings,
-    // `prefs.js` the bounds its spin rows use — and importing either would put
+    // `prefs.js` the whole preferences window — and importing either would put
     // St or Adw in the graph of a module the Node suite loads directly.
     ['src/domain/probe.js', '../../extension.js'],
     ['src/domain/probe.js', '../../prefs.js'],
@@ -227,7 +227,13 @@ for (const filePath of ['extension.js', 'prefs.js', 'src/sysfs/gio.js']) {
         'spawn a command': "GLib.spawn_command_line_async('nvidia-smi');\n",
         'open a connection': 'export const client = new Gio.SocketClient();\n',
         'import an HTTP library': importing('gi://Soup'),
+        'import the shell\'s own way to spawn': importing('resource:///org/gnome/shell/misc/util.js'),
+        'import something later': "export const soup = import('gi://Soup');\n",
+        'take the subprocess class out of Gio': 'export const {Subprocess} = Gio;\n',
+        'open a web address': "Gio.File.new_for_uri('https://example.org');\n",
         'read a file synchronously': 'Gio.File.new_for_path(path).load_contents(null);\n',
+        'open a file synchronously': 'export const stream = file.read(null);\n',
+        'ask synchronously whether a file exists': 'GLib.file_test(path, 1);\n',
         'list a directory synchronously': "file.enumerate_children('standard::name', 0, null);\n",
     })) {
         test(`${filePath} may not ${what}`, async () => {

@@ -8,7 +8,7 @@ import {test} from 'node:test';
 import {setImmediate as everythingAnswered} from 'node:timers/promises';
 
 import {Confidence} from '../../src/domain/confidence.js';
-import {LINGER_MS, Monitor} from '../../src/domain/monitor.js';
+import {Monitor} from '../../src/domain/monitor.js';
 import {Thresholds} from '../../src/domain/thresholds.js';
 import {poll} from '../helpers/poll.js';
 
@@ -204,7 +204,7 @@ test('the count goes with the throttle, not with the linger', async () => {
         stub('a', {verdict: () => throttling
             ? {...level(Confidence.CONFIRMED), throttlingCount: 4}
             : level(Confidence.LOW)}).component,
-    ], time);
+    ], {now: time.now, lingerMs: 30_000});
 
     assert.equal((await poll(monitor, THRESHOLDS)).throttlingCount, 4);
 
@@ -222,14 +222,14 @@ test('a confirmed throttle holds the panel red for the linger window', async () 
     let throttling = true;
     const monitor = monitorOf(
         [stub('cpu', {verdict: () => level(throttling ? Confidence.CONFIRMED : Confidence.LOW)}).component],
-        {now: time.now});
+        {now: time.now, lingerMs: 30_000});
 
     const first = await poll(monitor, THRESHOLDS);
     assert.equal(first.level, Confidence.CONFIRMED);
-    assert.equal(first.lingerUntilMs, 1000 + LINGER_MS);
+    assert.equal(first.lingerUntilMs, 31_000);
 
     throttling = false;
-    time.advance(LINGER_MS - 1);
+    time.advance(29_999);
     assert.equal((await poll(monitor, THRESHOLDS)).level, Confidence.CONFIRMED, 'still lingering');
 
     time.advance(1);

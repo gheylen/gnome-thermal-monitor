@@ -38,12 +38,12 @@ const card = ({
     const files = filesIn(device, {
         name: 'amdgpu',
         temp1_label: 'edge', temp1_input: edge, temp1_crit: edgeCrit,
-        // Read by nothing: the ASIC shutdown point is not a throttle point.
-        temp1_emergency: '105000',
     });
     if (junction !== null)
         Object.assign(files, filesIn(device, {
             temp2_label: 'junction', temp2_input: junction, temp2_crit: junctionCrit,
+            // Read by nothing: the ASIC shutdown point is not a throttle point.
+            temp1_emergency: '105000', temp2_emergency: '115000',
         }));
     if (mem !== null)
         Object.assign(files, filesIn(device, {
@@ -96,11 +96,18 @@ test('every published channel becomes a sensor with its own trip point', async (
     ]);
 });
 
-// `amdgpu_hwmon_is_visible()` hides the junction and memory attributes on parts
+// `hwmon_attributes_visible()` hides the junction and memory attributes on parts
 // without those sensors; a pre-SOC15 card publishes channel 1 alone.
 test('a card with only an edge sensor produces only that one', async () => {
     const reading = await (await discoverOne(card())).read();
     assert.deepEqual(reading.sensors.map(s => s.label), ['edge']);
+});
+
+test('the shutdown point of a card before Vega is not called its throttle point', async () => {
+    const component = await discoverOne(card({edge: 86_000, edgeCrit: 94_000}));
+    const verdict = component.assess(await component.read(), null, quiet);
+    assert.equal(verdict.level, Confidence.MEDIUM);
+    assert.equal(verdict.detail, 'edge at 86°C, 8°C below its critical point (94°C) — 1800 MHz');
 });
 
 test('a labelled channel with no readable input is not a sensor', async () => {
@@ -122,8 +129,8 @@ test('two cards get distinct ids', async () => {
 // The ASIC shutdown point is a different event from throttling, and a popup with
 // room for one trip point must show the one it throttles at.
 test('the emergency threshold is not mistaken for a trip point', async () => {
-    const reading = await (await discoverOne(card({edgeCrit: 100_000}))).read();
-    assert.equal(reading.sensors[0].throttlePointC, 100);
+    const reading = await (await discoverOne(card({junction: 80_000}))).read();
+    assert.deepEqual(reading.sensors.map(({throttlePointC}) => throttlePointC), [100, 110]);
 });
 
 test('the hottest channel relative to its own trip point is what answers', async () => {
@@ -155,14 +162,14 @@ test('a card at its trip point is HIGH, and never more', async () => {
     const verdict = component.assess(await component.read(), null, quiet);
     assert.equal(verdict.level, Confidence.HIGH,
         'amdgpu publishes no counter, so CONFIRMED is structurally unreachable');
-    assert.match(verdict.detail, /edge at its throttle point \(100°C\)/);
+    assert.match(verdict.detail, /edge at its critical point \(100°C\)/);
 });
 
 test('the clock is reported beside the headroom, never judged', async () => {
     const component = await discoverOne(card({edge: 61_000, sclkHz: 500_000_000}));
     const verdict = component.assess(await component.read(), null, quiet);
     assert.equal(verdict.detail,
-        'edge at 61°C, 39°C below its throttle point (100°C) — 500 MHz');
+        'edge at 61°C, 39°C below its critical point (100°C) — 500 MHz');
     assert.equal(verdict.level, Confidence.LOW,
         'a low clock is not evidence of anything without a ceiling to compare it to');
 });
@@ -176,11 +183,10 @@ test('a card whose sensors all fail reports no data, not a guess', async () => {
     assert.equal(verdict.detail, '1800 MHz', 'what did read is still shown');
 });
 
-// `amdgpu_hwmon_attrs_are_visible()` hides `_crit` on APUs.
-test('an APU without a trip point shows its hottest channel and obeys the user', async () => {
-    const files = card({edge: 97_000, junction: 60_000});
+// `hwmon_attributes_visible()` hides `_crit`, and the junction channel, on APUs.
+test('an APU without a trip point shows its temperature and obeys the user', async () => {
+    const files = card({edge: 97_000});
     delete files[`${HWMON}/temp1_crit`];
-    delete files[`${HWMON}/temp2_crit`];
     const component = await discoverOne(files);
     const verdict = async thresholds =>
         component.assess(await component.read(), null, {...context, thresholds});

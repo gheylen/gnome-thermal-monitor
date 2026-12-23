@@ -48,7 +48,7 @@ test('the declared version has a changelog heading', () => {
         `CHANGELOG.md needs a "${wanted}" heading; it has: ${headings.join(', ')}`);
 });
 
-test('the changelog versions descend, with no gaps or repeats', () => {
+test('the changelog versions descend, without repeats', () => {
     const versions = headings.map(heading => Number(heading.match(/^## \[(\d+)\]/)[1]));
     assert.deepEqual(versions, [...new Set(versions)], 'a version is documented once');
     assert.deepEqual(versions, [...versions].sort((a, b) => b - a), 'newest first');

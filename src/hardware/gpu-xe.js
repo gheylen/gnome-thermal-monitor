@@ -45,9 +45,9 @@ async function findGts(sysfs) {
             for (const gt of (await sysfs.list(tilePath)).filter(name => /^gt\d+$/.test(name))) {
                 const gtPath = `${tilePath}/${gt}`;
                 const freqDir = `${gtPath}/freq0`;
-                // A ceiling that reads as nothing would give a row that says "No
-                // data" for ever, and hide the warning that no GPU was found.
-                if (!(await sysfs.readInt(`${freqDir}/rp0_freq`) > 0)) continue;
+                // A GT without a clock would give a row that says "No data" for ever,
+                // and hide the warning that no GPU was found.
+                if (!(await sysfs.readInt(`${freqDir}/rpn_freq`) > 0)) continue;
                 gts.push({
                     label: await labelOf(sysfs, gtPath, gt),
                     devicePath,
@@ -64,10 +64,10 @@ async function findGts(sysfs) {
 /**
  * Read one GT without waking the GPU that owns it.
  *
- * `act_freq`, `cur_freq`, `max_freq` and `gtidle/idle_status` all take
- * `guard(xe_pm_runtime)`, which resumes a suspended device; only `rp0_freq` and
- * `rpn_freq` do not. So the PM core is asked first, and a suspended GPU is
- * answered without touching a guarded attribute.
+ * Everything here takes a runtime PM reference, which resumes a suspended device:
+ * `rp0_freq` too, from Linux 6.10 to 6.18. Only `rpn_freq` never did
+ * (`xe_gt_freq.c`). So the PM core is asked first, and a suspended GPU is asked
+ * nothing more.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @param {{devicePath: string, freqDir: string, idlePath: string, throttleDir: string}} gt
@@ -80,7 +80,7 @@ async function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
         return {
             currentMhz: 0,
             maxMhz: null,
-            rp0Mhz: await frequency('rp0'), // guard-free; safe on a suspended device
+            rp0Mhz: null,
             idle: true,
             throttled: null,
             thermalReason: null,
@@ -107,8 +107,9 @@ async function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
     ]);
 
     return {
-        // They differ exactly when a GPU is held back.
-        currentMhz: actualMhz ?? requestedMhz,
+        // They differ exactly when a GPU is held back. A parked GT has no clock, even
+        // where it still had one when `act_freq` was read.
+        currentMhz: idle ? 0 : actualMhz ?? requestedMhz,
         maxMhz,
         rp0Mhz,
         idle,

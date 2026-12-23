@@ -174,6 +174,10 @@ function ordered(warnC, critC) {
     toasts[0].emit('button-clicked');
     equal('undo brings the number back', settings.get_int('poll-interval'), 60);
     equal('and the switch', settings.get_boolean('notify-on-throttle'), true);
+
+    settings.settings_schema.list_keys().forEach(key => settings.reset(key));
+    row('Reset to Defaults').activatable_widget.emit('clicked');
+    equal('with nothing to reset there is nothing to undo', toasts[1].button_label, null);
 }
 
 finish('prefs');

@@ -96,6 +96,10 @@ export default class ThermalThrottleMonitorPreferences extends ExtensionPreferen
                 .filter(([, value]) => value !== null);
             changed.forEach(([key]) => settings.reset(key));
 
+            if (changed.length === 0) {
+                window.add_toast(new Adw.Toast({title: 'Already at the defaults'}));
+                return;
+            }
             const toast = new Adw.Toast({title: 'Settings reset', button_label: 'Undo'});
             toast.connect('button-clicked', () =>
                 changed.forEach(([key, value]) => settings.set_value(key, value)));

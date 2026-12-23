@@ -68,9 +68,9 @@ test('a GT that also decodes video, as on Alchemist, is the render one', async (
     assert.equal(component.title, 'GPU — Render');
 });
 
-test('a GT with no RP0 has no yardstick and is skipped', async () => {
+test('a GT that publishes no clock is skipped', async () => {
     const files = gt(`${DEVICE}/tile0/gt0`);
-    delete files[`${DEVICE}/tile0/gt0/freq0/rp0_freq`];
+    delete files[`${DEVICE}/tile0/gt0/freq0/rpn_freq`];
     assert.deepEqual(await driver.discover(machine(files)), []);
 });
 
@@ -113,7 +113,7 @@ test('the clock reported is the one granted, not the one requested', async () =>
 test('a platform without reason_thermal still reports the limit it does publish', async () => {
     const [component] = await driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {
         reasons: {
-            status: 1, reason_pl1: 1, reason_prochot: 0, reason_ratl: 0,
+            status: 1, reason_pl1: 1, reason_prochot: 0,
             reason_soc_thermal: 1, reason_soc_avg_thermal: 0,
             reason_mem_thermal: 0, reason_vr_thermal: 0, reason_iccmax: 0,
         },
@@ -175,12 +175,18 @@ test('a parked GT does not have its throttle registers read', async () => {
     assert.deepEqual([reading.throttled, reading.thermalReason, reading.prochot], [null, null, null]);
 });
 
+test('a parked GT has no clock, even where it still had one a moment earlier', async () => {
+    const files = gt(`${DEVICE}/tile0/gt0`, {act: 500, idle: 'gt-c6'});
+    const reading = await (await driver.discover(machine(files)))[0].read();
+    assert.deepEqual([reading.idle, reading.currentMhz], [true, 0]);
+});
+
 // The power fix that actually works. `xe_pm.h` defines `guard(xe_pm_runtime)`
 // over `xe_pm_runtime_get()`, which ends in an unconditional `pm_runtime_resume()`
 // — so act_freq, cur_freq, max_freq and gtidle/idle_status each resume a
 // suspended GPU, and with an autosuspend delay of 1000 ms a short poll interval
 // would stop it ever suspending. `power/runtime_status` belongs to the driver
-// model, not to xe: `rpm_status_show()` formats a field and returns.
+// model, not to xe: `runtime_status_show()` formats a field and returns.
 test('a runtime-suspended device is read without touching one guarded attribute', async () => {
     const read = [];
     const files = {
@@ -193,7 +199,6 @@ test('a runtime-suspended device is read without touching one guarded attribute'
     });
     const component = (await driver.discover(sysfs))[0];
 
-    // Only the read path is under test; discovery necessarily walks the device.
     const watched = fakeSysfs({
         files,
         links: {[`${DEVICE}/driver`]: '../../../bus/pci/drivers/xe'},
@@ -204,15 +209,14 @@ test('a runtime-suspended device is read without touching one guarded attribute'
     assert.equal(component.title, 'GPU — Render');
     assert.deepEqual(
         {idle: reading.idle, currentMhz: reading.currentMhz, rp0Mhz: reading.rp0Mhz},
-        {idle: true, currentMhz: 0, rp0Mhz: 2000},
-        'parked, and the guard-free ceiling is still reported');
+        {idle: true, currentMhz: 0, rp0Mhz: null});
     assert.deepEqual([reading.throttled, reading.thermalReason, reading.prochot], [null, null, null]);
 
-    // Discovery included: a discrete card is asleep most of the time. `name` takes
-    // `guard(xe_pm_runtime)` in `xe_gt_idle.c`, as 6.8 did not.
-    const GUARDED = ['act_freq', 'cur_freq', 'max_freq', 'idle_status', 'gtidle/name'];
-    const touched = read.filter(path => GUARDED.some(name => path.endsWith(`/${name}`)));
-    assert.deepEqual(touched, [], `these reads would have woken the GPU: ${touched}`);
+    // Discovery included: a discrete card is asleep most of the time. Of what xe
+    // publishes only `rpn_freq` never resumed it, in any kernel.
+    assert.deepEqual([...new Set(read)].sort(), [
+        `${DEVICE}/power/runtime_status`, `${DEVICE}/tile0/gt0/freq0/rpn_freq`,
+    ], 'anything else would have woken the GPU');
 });
 
 test('a device the PM core calls active is read normally', async () => {
@@ -251,10 +255,10 @@ test('a GT whose RP0 is unreadable or zero is not discovered', async () => {
     // Discovery must apply the same bar as the rule: otherwise the GT is kept,
     // reports "no data" forever, and suppresses the missing-GPU warning by
     // looking like a successful find.
-    for (const rp0 of ['0', 'unknown', '']) {
+    for (const rpn of ['0', 'unknown', '']) {
         const files = gt(`${DEVICE}/tile0/gt0`);
-        files[`${DEVICE}/tile0/gt0/freq0/rp0_freq`] = rp0;
-        assert.deepEqual(await driver.discover(machine(files)), [], `for RP0 ${JSON.stringify(rp0)}`);
+        files[`${DEVICE}/tile0/gt0/freq0/rpn_freq`] = rpn;
+        assert.deepEqual(await driver.discover(machine(files)), [], `for RPn ${JSON.stringify(rpn)}`);
     }
 });
 

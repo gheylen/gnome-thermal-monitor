@@ -60,7 +60,7 @@ const ComponentItem = GObject.registerClass(
 class ComponentItem extends PopupMenu.PopupBaseMenuItem {
     constructor() {
         super({activate: false, hover: false});
-        this.setOrnament(PopupMenu.Ornament.HIDDEN);
+        this.track_hover = false; // or the theme lights it up like a button
         this._stateClass = null;
 
         this._title = new St.Label({style_class: 'ttm-title'});
@@ -166,9 +166,6 @@ class ThermalIndicator extends PanelMenu.Button {
         await this._refresh();
     }
 
-    /**
-     * Release everything this indicator owns.
-     */
     stop() {
         this._cancellable.cancel();
         if (this._settingsHandler !== null) {
@@ -208,6 +205,7 @@ class ThermalIndicator extends PanelMenu.Button {
         const rows = new Map();
         const notice = text => {
             const item = new PopupMenu.PopupMenuItem(text, {activate: false, hover: false});
+            item.track_hover = false;
             this.menu.addMenuItem(item);
             return item;
         };
@@ -301,21 +299,13 @@ class ThermalIndicator extends PanelMenu.Button {
         this._note.visible = note !== '';
 
         for (const component of snapshot.components)
-            this._rows.get(component.id)?.update(component);
+            this._rows.get(component.id).update(component);
 
-        this._setVisible(!(this._settings.get_boolean('hide-when-nominal') && snapshot.nominal));
+        // The container is the slot in the panel, which a theme can give a width of its own.
+        // Never hide it under an open menu: someone is reading that.
+        this.container.visible = this.menu.isOpen || !snapshot.nominal
+            || !this._settings.get_boolean('hide-when-nominal');
         this._scheduleLingerExpiry(snapshot.lingerUntilMs);
-    }
-
-    /**
-     * The container is the slot in the panel: hiding only the button leaves a gap.
-     *
-     * @param {boolean} visible
-     */
-    _setVisible(visible) {
-        if (this.container.visible === visible) return;
-        if (!visible) this.menu.close();
-        this.container.visible = visible;
     }
 
     /**

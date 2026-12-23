@@ -21,7 +21,7 @@ First release, for GNOME Shell 46 to 51.
 - Support for Intel CPUs (`coretemp`, `thermal_throttle`), GPUs (`xe`) and
   NPUs (`intel_vpu`).
 - Experimental support for Intel GPUs on `i915`, and for AMD CPUs (`k10temp`) and
-  GPUs (`amdgpu`), including the thermal limits that a Radeon card reports.
+  GPUs (`amdgpu`), including the thermal limits that newer Radeon cards report.
 - Notifications when throttling begins, off by default, with a minimum interval.
 - Settings for custom warning temperatures, the update interval, how long
   throttling stays visible, hiding the temperature or the whole indicator, and a

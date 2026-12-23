@@ -28,8 +28,8 @@
   },
   {
     "file": "src/domain/cpu.js",
-    "from": "    if (!previous || current.length !== previous.length) return {began: false, endedMs: 0};\n",
-    "to": "    if (!previous) return {began: false, endedMs: 0};\n",
+    "from": "    if (!current || !previous || current.length !== previous.length) return {began: false, endedMs: 0};\n",
+    "to": "    if (!current || !previous) return {began: false, endedMs: 0};\n",
     "describes": "CPU: sibling-count mismatch no longer guarded"
   },
   {
@@ -40,8 +40,8 @@
   },
   {
     "file": "src/domain/cpu.js",
-    "from": "const {began, endedMs: ended} = coreDelta(current[i], previous[i]);",
-    "to": "const {began, endedMs: ended} = coreDelta(current[i], previous[0]);",
+    "from": "const {began, endedMs: ended} = counterDelta(current[i], previous[i]);",
+    "to": "const {began, endedMs: ended} = counterDelta(current[i], previous[0]);",
     "describes": "CPU: cores compared against the wrong previous core"
   },
   {
@@ -70,14 +70,14 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "sysfs.readInt(`${dir}/${THROTTLE_COUNT}`),\n            sysfs",
-    "to": "sysfs.readInt(`${dir}/${THROTTLE_TOTAL_MS}`),\n            sysfs",
+    "from": "sysfs.readInt(`${dir}/${scope}_throttle_count`)",
+    "to": "sysfs.readInt(`${dir}/${scope}_throttle_total_time_ms`)",
     "describes": "Intel CPU: episode count read from the wrong file"
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "siblings.map(countersOf)",
-    "to": "siblings.slice(0, 1).map(countersOf)",
+    "from": "siblings.map(dir => countersOf('core', dir))",
+    "to": "siblings.slice(0, 1).map(dir => countersOf('core', dir))",
     "describes": "Intel CPU: only one sibling read per core"
   },
   {
@@ -238,14 +238,14 @@
   },
   {
     "file": "src/presentation.js",
-    "from": "    const culprit = (components ?? []).find(component => isThrottling(component.level));",
-    "to": "    const culprit = (components ?? [])[0];",
+    "from": "components.find(component => isThrottling(component.level));",
+    "to": "components[0];",
     "describes": "Notification: the first component named rather than the throttling one"
   },
   {
     "file": "src/presentation.js",
-    "from": "            ? `${culprit.title}: ${culprit.detail || culprit.summary}`",
-    "to": "            ? `${culprit.title}: ${culprit.detail}`",
+    "from": "${detail || summary}",
+    "to": "${detail}",
     "describes": "Notification: a component with no detail line reported as empty"
   },
   {
@@ -346,9 +346,9 @@
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "if (!(await sysfs.readInt(`${freqDir}/rp0_freq`) > 0)) continue;",
-    "to": "if (await sysfs.readText(`${freqDir}/rp0_freq`) === null) continue;",
-    "describes": "Xe: discovery accepts an unusable ceiling"
+    "from": "if (!(await sysfs.readInt(`${freqDir}/rpn_freq`) > 0)) continue;",
+    "to": "if (await sysfs.readText(`${freqDir}/rpn_freq`) === null) continue;",
+    "describes": "Xe: discovery accepts a GT without a clock"
   },
   {
     "file": "src/hardware/gpu-xe.js",
@@ -418,20 +418,20 @@
   },
   {
     "file": "src/domain/thresholds.js",
-    "from": "return isReading(tempC) && tempC >= this.#critC;",
-    "to": "return isReading(tempC) && tempC > this.#critC;",
+    "from": "return tempC !== null && tempC >= this.#critC;",
+    "to": "return tempC !== null && tempC > this.#critC;",
     "describes": "Thresholds: critical boundary excluded"
   },
   {
     "file": "src/domain/thresholds.js",
-    "from": "return isReading(tempC) && tempC >= this.#warnC;",
-    "to": "return isReading(tempC) && tempC > this.#warnC;",
+    "from": "return tempC !== null && tempC >= this.#warnC;",
+    "to": "return tempC !== null && tempC > this.#warnC;",
     "describes": "Thresholds: warm boundary excluded"
   },
   {
     "file": "src/domain/thresholds.js",
-    "from": "const isReading = tempC => typeof tempC === 'number' && Number.isFinite(tempC);",
-    "to": "const isReading = tempC => tempC !== null;",
+    "from": "return tempC !== null && tempC >= this.#warnC;",
+    "to": "return tempC >= this.#warnC;",
     "describes": "Thresholds: a missing reading counts as a temperature"
   },
   {
@@ -502,32 +502,14 @@
   },
   {
     "file": "src/domain/cpu.js",
-    "from": "return current.some((episodes, i) => advanced(episodes, previous[i]));",
-    "to": "return current.some((episodes, i) => advanced(episodes, previous[0]));",
-    "describes": "CPU package: copies compared against the wrong CPU"
-  },
-  {
-    "file": "src/domain/cpu.js",
-    "from": "if (!current || !previous || current.length !== previous.length) return false;",
-    "to": "if (!current || !previous) return false;",
-    "describes": "CPU package: length mismatch no longer guarded"
-  },
-  {
-    "file": "src/domain/cpu.js",
-    "from": "return current.some((episodes, i) => advanced(episodes, previous[i]));",
-    "to": "return current.every((episodes, i) => advanced(episodes, previous[i]));",
-    "describes": "CPU package: a directed interrupt no longer counts"
-  },
-  {
-    "file": "src/domain/cpu.js",
-    "from": "    if (packageThrottled(reading.packageEpisodes, previous?.packageEpisodes))\n        return {...confirmed, detail: `CPU package throttled since the last check${worstCore}`};\n",
+    "from": "    if (cpuPackage.began)\n        return {...confirmed, detail: `CPU package throttled since the last check${worstCore}`};\n",
     "to": "",
     "describes": "CPU package: the package signal is dropped entirely"
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "sysfs.readInt(`${dir}/${PACKAGE_THROTTLE_COUNT}`)",
-    "to": "sysfs.readInt(`${dir}/${THROTTLE_COUNT}`)",
+    "from": "countersOf('package', dir)",
+    "to": "countersOf('core', dir)",
     "describes": "Intel CPU: package counter read from the core attribute"
   },
   {
@@ -559,12 +541,6 @@
     "from": "['suspended', 'suspending'].includes(",
     "to": "[null, 'suspended', 'suspending'].includes(",
     "describes": "Runtime PM: an absent status reads as suspended"
-  },
-  {
-    "file": "src/hardware/gpu-xe.js",
-    "from": "rp0Mhz: await frequency('rp0'), // guard-free",
-    "to": "rp0Mhz: null, // guard-free",
-    "describes": "Xe: the guard-free ceiling is thrown away"
   },
   {
     "file": "src/hardware/gpu-xe.js",
@@ -736,8 +712,8 @@
   },
   {
     "file": "src/domain/temperature.js",
-    "from": "            : `${headroom}°C below the throttle point (${throttlePointC}°C)${target}`;",
-    "to": "            : `${headroom}°C below the throttle point`;",
+    "from": "            : `${headroom}°C below the ${limit} (${throttlePointC}°C)${target}`;",
+    "to": "            : `${headroom}°C below the ${limit}`;",
     "describes": "Temperature: the trip point itself is not shown"
   },
   {
@@ -757,12 +733,6 @@
     "from": "throttlePointC: await degreesAt(sysfs, `${channel}_crit`),",
     "to": "throttlePointC: await degreesAt(sysfs, `${channel}_max`),",
     "describes": "AMD CPU: the throttle point read from k10temp's fixed _max"
-  },
-  {
-    "file": "src/hardware/cpu-amd.js",
-    "from": "if (label !== null && !byLabel.has(label)) byLabel.set(label, channel);",
-    "to": "if (label !== null) byLabel.set(label, channel);",
-    "describes": "AMD CPU: a later duplicate label overrides the first"
   },
   {
     "file": "src/domain/npu.js",
@@ -893,12 +863,6 @@
     "describes": "Presentation: no hardware is spoken as no sensor data"
   },
   {
-    "file": "src/presentation.js",
-    "from": "const foundNothing = ({components}) => Array.isArray(components) && components.length === 0;",
-    "to": "const foundNothing = ({components}) => !components || components.length === 0;",
-    "describes": "Presentation: a snapshot with no components field reads as an empty machine"
-  },
-  {
     "file": "src/domain/gpu.js",
     "from": "            level: Confidence.LOW,\n            summary: 'Frequency limited',",
     "to": "            level: Confidence.MEDIUM,\n            summary: 'Frequency limited',",
@@ -954,14 +918,14 @@
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "currentMhz: actualMhz ?? requestedMhz,",
-    "to": "currentMhz: requestedMhz,",
+    "from": "idle ? 0 : actualMhz ?? requestedMhz",
+    "to": "idle ? 0 : requestedMhz",
     "describes": "Xe: the requested clock shown as the actual one"
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "currentMhz: actualMhz ?? requestedMhz,",
-    "to": "currentMhz: actualMhz,",
+    "from": "idle ? 0 : actualMhz ?? requestedMhz",
+    "to": "idle ? 0 : actualMhz",
     "describes": "Xe: no fallback when the actual clock is unreadable"
   },
   {
@@ -978,7 +942,7 @@
   },
   {
     "file": "src/presentation.js",
-    "from": "    && !components.some(component => isThrottling(component.level));",
+    "from": " && !components.some(component => isThrottling(component.level));",
     "to": ";",
     "describes": "Presentation: a live throttle described as already over"
   },
@@ -1223,5 +1187,59 @@
     "from": "readings[i] ?? previous.get(id)",
     "to": "readings[i]",
     "describes": "Monitor: a missed reading hides the throttle after it"
+  },
+  {
+    "file": "src/hardware/gpu-xe.js",
+    "from": "idle ? 0 : actualMhz ?? requestedMhz",
+    "to": "actualMhz ?? requestedMhz",
+    "describes": "Xe: a parked GT shown with a clock"
+  },
+  {
+    "file": "src/hardware/cpu-amd.js",
+    "from": "packageTempC: shown?.tempC ?? null",
+    "to": "packageTempC: shown?.tempC ?? 0",
+    "describes": "AMD CPU: an unreadable sensor shown as 0 °C"
+  },
+  {
+    "file": "extension.js",
+    "from": "DIM_OPACITY = 178",
+    "to": "DIM_OPACITY = 90",
+    "describes": "Popup: secondary text too faint to read"
+  },
+  {
+    "file": "src/hardware/gpu-i915.js",
+    "from": "if (await sysfs.readInt(frequencyPath(candidate, 'RP0')) > 0) gts.push(candidate);",
+    "to": "await sysfs.readInt(`${candidate.freqDir}/throttle_reason_status`);\n            if (await sysfs.readInt(frequencyPath(candidate, 'RP0')) > 0) gts.push(candidate);",
+    "describes": "i915: a sleeping GPU woken at start-up"
+  },
+  {
+    "file": "src/hardware/gpu-xe.js",
+    "from": "label: await labelOf(sysfs, gtPath, gt),",
+    "to": "label: await sysfs.readInt(`${freqDir}/throttle/status`) ?? await labelOf(sysfs, gtPath, gt),",
+    "describes": "Xe: a sleeping GPU woken at start-up"
+  },
+  {
+    "file": "src/hardware/npu-intel.js",
+    "from": "'npu_busy_time_us']",
+    "to": "'npu_busy_time_us', CURRENT_FREQ]",
+    "describes": "NPU: a file read twice"
+  },
+  {
+    "file": "src/domain/cpu.js",
+    "from": "cpuPackage.endedMs > 0",
+    "to": "false",
+    "describes": "CPU package: the end of a long episode is not reported"
+  },
+  {
+    "file": "src/hardware/gpu-amd.js",
+    "from": "channels.length === 1 && ",
+    "to": "false && ",
+    "describes": "AMD GPU: a shutdown point called a throttle point"
+  },
+  {
+    "file": "src/hardware/gpu-xe.js",
+    "from": "            rp0Mhz: null,\n",
+    "to": "            rp0Mhz: await frequency('rp0'),\n",
+    "describes": "Xe: a sleeping GPU woken to ask for its ceiling"
   }
 ]

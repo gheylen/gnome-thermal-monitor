@@ -329,28 +329,30 @@ test('the current name wins where a kernel publishes both', async () => {
     assert.equal((await (await discoverOne(files)).read()).cores.length, 1, 'one core, from core_cpus_list');
 });
 
-// thermal_throttle_add_dev() adds package_throttle_count to the same sysfs group
-// for any CPU with X86_FEATURE_PTS, which is every Intel part this targets. Each
-// CPU holds a copy of one package-scope event, so the adapter returns them flat
-// rather than grouped by core — grouping would invite the rule to count them.
-test('the package counter is read once per logical CPU, ungrouped', async () => {
+// thermal_throttle_add_dev() adds the package pair to the same sysfs group for any
+// CPU with X86_FEATURE_PTS. They are returned flat rather than grouped by core:
+// grouping would invite the rule to count them.
+test('the package counters are read once per logical CPU, ungrouped', async () => {
     const files = {};
     for (let cpu = 0; cpu < 4; cpu++) {
         Object.assign(files, filesIn(`${CPU_ROOT}/cpu${cpu}/thermal_throttle`, {
-            [COUNTER]: '0', [TOTAL_MS]: '0', package_throttle_count: String(cpu + 1),
+            [COUNTER]: '0', [TOTAL_MS]: '0',
+            package_throttle_count: String(cpu + 1), package_throttle_total_time_ms: '70',
         }));
         Object.assign(files, siblings(cpu, cpu % 2 === 0 ? [0, 2] : [1, 3]));
     }
 
     const reading = await (await discoverOne(files)).read();
     assert.equal(reading.cores.length, 2, 'two physical cores');
-    assert.deepEqual(reading.packageEpisodes, [1, 3, 2, 4],
+    assert.deepEqual(reading.packageCounters,
+        [1, 3, 2, 4].map(episodes => ({episodes, totalMs: 70})),
         'one entry per logical CPU, in the order discovery fixed the groups');
 });
 
 test('a CPU without the package attribute reports null rather than dropping out', async () => {
     const reading = await (await discoverOne(cores([10, 20]))).read();
-    assert.deepEqual(reading.packageEpisodes, [null, null]);
+    assert.deepEqual(reading.packageCounters,
+        [{episodes: null, totalMs: null}, {episodes: null, totalMs: null}]);
     assert.equal(reading.cores.length, 2, 'the core counters are unaffected');
 });
 

@@ -52,7 +52,9 @@ function guard(reading) {
     if (!reading)
         return {level: Confidence.UNKNOWN, summary: 'No data', detail: ''};
     if (reading.idle)
-        return {level: Confidence.IDLE, summary: 'Idle', detail: frequencyText(reading)};
+        // A suspended GPU is not woken to ask for its ceiling.
+        return {level: Confidence.IDLE, summary: 'Idle',
+            detail: hasCeiling(reading) ? frequencyText(reading) : ''};
     return null;
 }
 

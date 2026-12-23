@@ -11,11 +11,11 @@ interrupt handler (`therm_throt.c`):
 
 | Counter | Moves when | Used for |
 |---|---|---|
-| `core_throttle_count` | a core starts throttling | how many cores throttled |
+| `core_throttle_count` | an interrupt finds a core throttling | how many cores throttled |
 | `core_throttle_total_time_ms` | an episode ends | how long the worst core spent throttled |
-| `package_throttle_count` | the package as a whole starts throttling | a trip that no single core reached |
+| `package_throttle_count`, `package_throttle_total_time_ms` | the same, for the package as a whole | a trip that no single core reached |
 
-Both core counters are needed. The count alone misses an episode that started
+Both the count and the time are needed. The count alone misses an episode that started
 before the last check and has just ended. The time alone stays still during a
 long episode and moves only once it is over.
 
@@ -24,9 +24,9 @@ last check". The time is the sum of every episode that ended in that interval.
 An episode that began earlier brings its whole length with it, so the time can be
 longer than the interval.
 
-A single episode that outlasts both the interval and the time the panel stays red
-moves no counter until it ends, so it is shown as *Hot* in the meantime. On the machine
-below, the longest of 1.2 million episodes took 116 ms.
+An episode that outlasts both the interval and the time the panel stays red may move
+no counter until it ends, so it is shown as *Hot* in the meantime. On the machine
+below, the longest one took 116 ms for a core and 40 seconds for the package.
 
 The kernel names the underlying bit `THERM_STATUS_PROCHOT`, but in Intel's manual
 it is *Thermal Status*: the core reached the temperature at which its thermal
@@ -42,7 +42,9 @@ threads of one core count once.
 When no counter moved, the popup shows the headroom: how far each sensor is below
 its own throttle point. `coretemp` publishes that point (TjMax) as `tempN_crit`.
 It computes the temperature by subtracting the sensor's reading from the same
-number, so the difference is exact even where the kernel had to guess TjMax.
+number, so the difference is exact even where the kernel had to guess TjMax. The
+exception is a CPU too cold to measure: up to Linux 7.3 it can read as being at its
+throttle point.
 
 A laptop maker or a tool can make the CPU throttle earlier than TjMax. `coretemp`
 does not take that into account, so the extension reads the offset itself, from
@@ -56,8 +58,8 @@ its limit, and on a CPU without a package sensor its closest core.
 
 *Warm* starts 10 °C below the throttle point. The kernel draws the line in the
 same place: `therm_throt.c` counts a throttle that begins further away, but
-treats it as a spike and does not time it. On a CPU that publishes a target
-temperature below its throttle point, passing that target is also *Warm*.
+treats it as a spike and does not time it. On a CPU that publishes a recommended
+maximum below its throttle point, passing that is also *Warm*.
 
 Custom temperatures, off by default, are compared with the package temperature,
 or on an AMD GPU with the sensor closest to its limit. The worse of the two
@@ -91,16 +93,18 @@ throttle point, the popup mentions that.
 
 `amdgpu` publishes a critical point for each sensor of a discrete GPU, and those are
 judged like the CPU's headroom above. Most integrated ones publish none, so only
-custom temperatures can warn about it. `k10temp` publishes one only on CPUs older than
+custom temperatures can warn about it. On a card older than Vega that point is where it
+shuts down, so the popup calls it the critical point and not the throttle point.
+`k10temp` publishes one only on CPUs older than
 Zen; on Zen there is no throttle point to measure against, so the CPU
 counts as *Warm* from 88 °C and *Hot* from 94 °C unless you set your own, and the
 popup says that this is an assumption.
 
-A Radeon card, and some integrated GPUs, also say which limits are holding them back,
+A Radeon card since RDNA, and some integrated GPUs, also say which limits are holding them back,
 in `gpu_metrics`. A thermal one is *Hot* and is named in the popup. It is not
 *Throttled*, because nobody has compared it with a card that throttles yet, and one of
 the flags is known to be wrong: RDNA3 cards set the hotspot one at idle, so that one is
-ignored. AMD processors publish no such thing, so AMD hardware stops at *Hot*.
+ignored. AMD processors publish no throttle counter, so AMD hardware stops at *Hot*.
 
 ## Tested on
 

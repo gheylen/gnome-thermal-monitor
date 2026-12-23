@@ -42,7 +42,7 @@ const RUNTIME_IMPORTS = ['gi://*', 'resource://**'];
 // The two shell adapters.  Dependencies point inwards, so nothing under `src/`
 // may import either — and an entry point is exactly the tempting thing to reach
 // for, because both hold something a layer would like: `extension.js` has the
-// live settings, `prefs.js` the bounds its spin rows use.
+// live settings, `prefs.js` the whole preferences window.
 const ENTRY_POINTS = ['**/extension.js', '**/prefs.js'];
 
 /**
@@ -66,17 +66,27 @@ const TOO_NEW_FOR_THE_FLOOR = [
 }));
 
 // What this extension promises not to do. `no-restricted-syntax` is replaced, not
-// merged, by a later block, so a block that adds a rule repeats these.
+// merged, by a later block, so a block that adds a rule repeats these. An import is an
+// ability, so the list of them is closed; `.` stands for the `/` a selector cannot hold.
 const PREMISE = [{
-    selector: 'MemberExpression[property.name=/^(Subprocess|SubprocessLauncher|spawn_.*)$/]',
+    selector: 'ImportDeclaration[source.value=/^(gi|resource):/]' +
+        ':not([source.value=/^gi:..(Adw|Clutter|Gio|GLib|GObject|Gtk|St)$/])' +
+        ':not([source.value=/^resource:...org.gnome.(' +
+        'shell.extensions.extension|shell.ui.(main|messageTray|panelMenu|popupMenu)|' +
+        'Shell.Extensions.js.extensions.prefs).js$/]), ImportExpression',
+    message: 'Not something this extension uses yet. If it needs no subprocess and no ' +
+        'network, add it to the list in eslint.config.js.',
+}, {
+    selector: 'Identifier[name=/^(Subprocess.*|spawn_.*|create_from_commandline)$/]',
     message: 'This extension runs no subprocess: docs/ARCHITECTURE.md, "Quality requirements".',
 }, {
-    selector: 'ImportDeclaration[source.value=/^gi:..Soup/], ' +
-        'MemberExpression[property.name=/^(Socket.*|Network.*)$/]',
+    selector: 'Identifier[name=/^(Socket.*|Network.*|new_for_uri|new_for_commandline_arg)$/]',
     message: 'This extension makes no network request: docs/ARCHITECTURE.md, "Quality requirements".',
 }, {
-    selector: 'MemberExpression[property.name=/^(file_get_contents|file_set_contents|' +
-        'load_contents|load_bytes|enumerate_children|next_files?|query_info|query_exists)$/]',
+    selector: 'Identifier[name=/^(file_[gs]et_contents|file_test|file_read_link|Dir|' +
+        'load_contents|load_partial_contents|load_bytes|read_bytes|read_all|' +
+        'enumerate_children|next_files?|query_info|query_exists|query_file_type)$/], ' +
+        "CallExpression[callee.property.name='read'][arguments.length>0]",
     message: 'A synchronous read holds up the whole shell. Use the _async variant.',
 }];
 

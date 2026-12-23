@@ -209,7 +209,6 @@ test('a parked GT is idle, and its throttle reasons are not read', async () => {
         onRead: path => read.push(path),
     });
     const component = (await driver.discover(sysfs))[0];
-    read.length = 0;
     const reading = await component.read();
 
     assert.equal(reading.idle, true);

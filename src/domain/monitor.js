@@ -8,12 +8,6 @@
 import {Confidence, isNominal, isThrottling, worstOf} from './confidence.js';
 
 /**
- * How long the panel stays red after the last confirmed throttle event unless
- * told otherwise, so a burst shorter than the poll interval is not missed.
- */
-export const LINGER_MS = 30_000;
-
-/**
  * @typedef {object} Verdict          What a rule concludes about one component.
  * @property {import('./confidence.js').Level} level
  * @property {string} summary         Headline, shown beside the title.
@@ -84,10 +78,13 @@ export class Monitor {
      * @param {number} [options.lingerMs]
      * @param {(id: string, error: unknown) => void} options.onError
      */
-    constructor(components, {now, lingerMs = LINGER_MS, onError}) {
+    constructor(components, {now, lingerMs = 0, onError}) {
         this.#components = Object.freeze([...components]);
         this.#now = now;
-        /** How long a confirmed throttle is held. A change applies at once. */
+        /**
+         * How long the panel stays red after the last confirmed throttle, so that a
+         * burst shorter than the poll interval is not missed. A change applies at once.
+         */
         this.lingerMs = lingerMs;
         this.#onError = onError;
     }

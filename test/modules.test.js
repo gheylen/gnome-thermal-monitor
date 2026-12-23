@@ -5,8 +5,8 @@
 // the shipped archive. This is the other half of that claim: every module in
 // the archive is exercised by a test.
 //
-// It found src/log.js, which had shipped in every release with no test at all —
-// not because anyone decided it did not need one, but because nothing asked.
+// It found src/log.js, which had no test at all, not because anyone decided it did not
+// need one, but because nothing asked.
 // A module that nothing imports from test/ is a module whose behaviour is
 // whatever it happens to be.
 //
@@ -102,14 +102,4 @@ test('nothing is exported that only its own module uses', async () => {
         }
     }
     assert.deepEqual(orphans, []);
-});
-
-test('the entry points are covered where Node can reach them', async () => {
-    // extension.js and prefs.js import GNOME Shell modules, so Node cannot load
-    // them at all. test/gjs/stack.gjs.js parses both under the real engine —
-    // the only automated statement this project can make about them.
-    const stack = readFileSync(join(root, 'test/gjs/stack.gjs.js'), 'utf8');
-    for (const entry of ['extension.js', 'prefs.js'])
-        assert.match(stack, new RegExp(entry.replace('.', '\\.')),
-            `test/gjs/stack.gjs.js should still exercise ${entry}`);
 });

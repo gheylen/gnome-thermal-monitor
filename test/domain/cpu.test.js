@@ -230,12 +230,12 @@ test('an unreadable episode count falls back to the accumulator', () => {
 //
 // `package_throttle_count` is fed from MSR_IA32_PACKAGE_THERM_STATUS — the
 // package's own TCC activation — and is the same grade of evidence as the core
-// counter. Every CPU holds a copy of the one event, and with directed package
-// interrupts only one copy is updated, so the question is "did any advance".
+// counter. Every CPU counts it for itself, and with directed package interrupts
+// only one of them does, so the question is "did any advance".
 
-/** A reading with per-CPU copies of the package counter. */
-const withPackage = (packageEpisodes, cores = [[0]]) =>
-    ({...smt(cores), packageEpisodes});
+/** A reading with the package counters of each CPU. */
+const withPackage = (episodes, cores = [[0]], totalMs = null) =>
+    ({...smt(cores), packageCounters: episodes.map(count => ({episodes: count, totalMs}))});
 
 test('an advancing package counter is CONFIRMED even with no core event', () => {
     const verdict = assessCpu(
@@ -274,10 +274,17 @@ test('package copies are never summed', () => {
     assert.doesNotMatch(verdict.detail, /\d/, 'no number in a package verdict');
 });
 
+test('the end of a package episode that began before the last check is reported', () => {
+    const verdict = assessCpu(
+        withPackage([4], [[0]], 41_000), withPackage([4], [[0]], 2000), context);
+    assert.equal(verdict.level, Confidence.CONFIRMED);
+    assert.equal(verdict.detail,
+        'CPU package stopped throttling since the last check (after 39 s)');
+});
+
 test('a core count takes precedence over a package event', () => {
     const verdict = assessCpu(
-        {...smt([[5], [5]]), packageEpisodes: [4]},
-        {...smt([[4], [5]]), packageEpisodes: [3]}, context);
+        withPackage([4], [[5], [5]]), withPackage([3], [[4], [5]]), context);
     assert.match(verdict.detail, /1 of 2 cores throttled/,
         'the specific answer beats the general one');
     assert.equal(verdict.throttlingCount, 1);
@@ -298,7 +305,7 @@ test('a package counter list that changed length is not compared', () => {
 
 test('a reading with no package counters at all is not a throttle', () => {
     // AMD publishes none, and a pre-PTS Intel part publishes none either.
-    const still = {...smt([[7]]), packageEpisodes: []};
+    const still = {...smt([[7]]), packageCounters: []};
     assert.equal(assessCpu(still, still, context).level, Confidence.LOW);
     const absent = smt([[7]]);
     assert.equal(assessCpu(absent, absent, context).level, Confidence.LOW);
@@ -319,7 +326,7 @@ test('an unreadable package counter is not an event', () => {
 
 /** A reading at `tempC` with a known trip point and no counters moving. */
 const thermal = (tempC, throttlePointC) =>
-    ({cores: [], packageEpisodes: [], packageTempC: tempC, throttlePointC});
+    ({cores: [], packageTempC: tempC, throttlePointC});
 
 const at = (tempC, throttlePointC, thresholds = context.thresholds) =>
     assessCpu(thermal(tempC, throttlePointC), null, {packageTempC: tempC, thresholds});
@@ -557,7 +564,7 @@ test('past the target, the line says so without calling it a trip point', () => 
     const quiet = new Thresholds(120, 125);
     const verdict = withTarget(96, 100, 94, quiet);
     assert.equal(verdict.detail,
-        '4°C below the throttle point (100°C) and past the 94°C it aims to hold');
+        '4°C below the throttle point (100°C) and past the recommended maximum (94°C)');
 });
 
 test('below the target, nothing is added', () => {
@@ -625,7 +632,7 @@ test('a core past its own target says so, naming both of its numbers', () => {
 
     assert.equal(verdict.detail,
         'Core 1 at 96°C, 4°C below its throttle point (100°C) '
-        + 'and past the 94°C it aims to hold');
+        + 'and past the recommended maximum (94°C)');
 });
 
 test('a CPU without a throttle point is judged by a typical one, and says so', () => {

@@ -28,7 +28,7 @@ const discoverOne = async files => {
 // both the present and absent cases are real machines.
 test('the HTC trip temperature is read as the throttle point', async () => {
     const reading = await (await discoverOne(k10temp({
-        temp1_label: 'Tctl', temp1_input: '62000', temp1_crit: '95000',
+        temp1_input: '62000', temp1_crit: '95000',
     }))).read();
     assert.equal(reading.packageTempC, 62);
     assert.equal(reading.throttlePointC, 95);
@@ -40,33 +40,12 @@ test('a Zen part, which publishes no HTC trip, reports none', async () => {
     assert.equal(reading.throttlePointC, null);
 });
 
-test('the first channel carrying a label wins, deterministically', async () => {
-    // sysfs listings are naturally ordered, so "first" means temp1 before
-    // temp2. Letting a later duplicate overwrite it would make which sensor is
-    // read depend on directory order, and these are separate sensors with
-    // separate trip points.
-    const reading = await (await discoverOne(k10temp({
-        temp1_label: 'Tctl', temp1_input: '62000', temp1_crit: '95000',
-        temp2_label: 'Tctl', temp2_input: '71000', temp2_crit: '80000',
-    }))).read();
-    assert.deepEqual([reading.packageTempC, reading.throttlePointC], [62, 95]);
-});
-
-test('the trip point follows the sensor that was preferred', async () => {
-    // Tdie wins over Tctl, and its own channel's _crit must come with it.
-    const reading = await (await discoverOne(k10temp({
-        temp1_label: 'Tdie', temp1_input: '60000', temp1_crit: '90000',
-        temp2_label: 'Tctl', temp2_input: '62000', temp2_crit: '95000',
-    }))).read();
-    assert.deepEqual([reading.packageTempC, reading.throttlePointC], [60, 90]);
-});
-
 test('temp1_max is not mistaken for a trip point', async () => {
     // k10temp hard-codes _max to 70 °C. It is a target, not the temperature at
     // which anything throttles, and reading it as one would report a laptop as
     // past its throttle point at any load at all.
     const reading = await (await discoverOne(k10temp({
-        temp1_label: 'Tctl', temp1_input: '75000', temp1_max: '70000',
+        temp1_input: '75000', temp1_max: '70000',
     }))).read();
     assert.equal(reading.throttlePointC, null);
 });

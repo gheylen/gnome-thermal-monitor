@@ -9,16 +9,15 @@
 // earn CONFIRMED (the other is the GPU drivers' PROCHOT reason flag; see
 // src/domain/gpu.js).
 //
-// Three counters, from `therm_throt.c`:
+// Two counters from `therm_throt.c`, for each core and for the package:
 //
-//   core_throttle_count          moves on the assert interrupt: an episode began
-//   core_throttle_total_time_ms  moves on the de-assert: an episode ended
-//   package_throttle_count       the package's own event, copied to every CPU
+//   *_throttle_count          moves when an interrupt finds it throttling
+//   *_throttle_total_time_ms  moves when an episode ends
 //
-// The first two must stay independent.  The kernel counts an episode more than
-// 10 °C below the trip point but never times it, so a count without a duration
-// is normal.  The third is "did any copy move", never "how many": the kernel may
-// direct the package interrupt to a single CPU.
+// They must stay independent.  The kernel counts an episode more than 10 °C below
+// TjMax but never times it, so a count without a duration is normal.  Every CPU
+// counts the package's events for itself, and the kernel may direct the interrupt
+// to one of them, so the question there is "did any move", never "how many".
 //
 // The kernel calls the bit behind them THERM_STATUS_PROCHOT, but it is the SDM's
 // Thermal Status, and not the external PROCHOT# pin, which need not be thermal.
@@ -46,8 +45,8 @@ function formatDuration(ms) {
 
 /**
  * @typedef {object} CpuCounters
- * @property {number|null} episodes   `core_throttle_count`, or null if unreadable.
- * @property {number|null} totalMs    `core_throttle_total_time_ms`, or null.
+ * @property {number|null} episodes   `*_throttle_count`, or null if unreadable.
+ * @property {number|null} totalMs    `*_throttle_total_time_ms`, or null.
  *
  * @typedef {object} CpuReading
  * @property {CpuCounters[][]} cores
@@ -62,12 +61,10 @@ function formatDuration(ms) {
  *   point. Absent where there are none — the thermal-zone fallback, and AMD,
  *   whose per-CCD channels carry no trip point to measure against.
  * @property {number|null} [targetC]
- *   The package sensor's `tempN_max` — ttarget, the temperature the platform
- *   actively tries to hold below. Null where the part publishes none.
- * @property {(number|null)[]} [packageEpisodes]
- *   `package_throttle_count` as each logical CPU reports it — copies of one
- *   package-scope event, so this is asked "did any advance", never "how many".
- *   Absent on hardware with no package sensor.
+ *   The package sensor's `tempN_max`, the maximum recommended for it. Null where
+ *   the part publishes none.
+ * @property {CpuCounters[]} [packageCounters]
+ *   The `package_throttle_*` pair as each logical CPU reports it.
  * @property {number|null} packageTempC
  */
 
@@ -81,12 +78,12 @@ function formatDuration(ms) {
 const advanced = (now, before) => now !== null && before !== null && now > before;
 
 /**
- * Compare each CPU of a core with its own previous values. The kernel keeps these
- * counters per logical CPU, so siblings drift apart across an offline/online
- * cycle, and comparing one with another would read that drift as a throttle. A
- * counter that went backwards is a reset, not an event.
+ * Compare each CPU of a core, or of the package, with its own previous values. The
+ * kernel keeps these counters per logical CPU, so siblings drift apart across an
+ * offline/online cycle, and comparing one with another would read that drift as a
+ * throttle. A counter that went backwards is a reset, not an event.
  *
- * @param {CpuCounters[]} current
+ * @param {CpuCounters[]|undefined} current
  * @param {CpuCounters[]|null|undefined} previous
  * @returns {{began: boolean, endedMs: number}}
  *   `began` if any CPU entered a throttle; `endedMs` is how much throttled time
@@ -94,8 +91,8 @@ const advanced = (now, before) => now !== null && before !== null && now > befor
  *   episode's length: `total_time_ms` is an accumulator, so a poll that spans
  *   several short episodes reports their sum.  See `assessCpu`.
  */
-function coreDelta(current, previous) {
-    if (!previous || current.length !== previous.length) return {began: false, endedMs: 0};
+function counterDelta(current, previous) {
+    if (!current || !previous || current.length !== previous.length) return {began: false, endedMs: 0};
 
     let began = false;
     let endedMs = 0;
@@ -120,24 +117,11 @@ function throttlingCores(current, previous) {
     let cores = 0;
     let endedMs = 0;
     for (let i = 0; i < current.length; i++) {
-        const {began, endedMs: ended} = coreDelta(current[i], previous[i]);
+        const {began, endedMs: ended} = counterDelta(current[i], previous[i]);
         if (began) cores++;
         endedMs = Math.max(endedMs, ended);
     }
     return {cores, endedMs};
-}
-
-/**
- * Every CPU carries a copy of the package counter, and with directed interrupts
- * only one is updated: any copy that advanced is one event.
- *
- * @param {(number|null)[]|undefined} current
- * @param {(number|null)[]|undefined} previous
- * @returns {boolean}
- */
-function packageThrottled(current, previous) {
-    if (!current || !previous || current.length !== previous.length) return false;
-    return current.some((episodes, i) => advanced(episodes, previous[i]));
 }
 
 /**
@@ -166,7 +150,8 @@ export function assessCpu(reading, previous, {thresholds}) {
         };
 
     // The package's sensor tripped and no core's did: one event, so no count.
-    if (packageThrottled(reading.packageEpisodes, previous?.packageEpisodes))
+    const cpuPackage = counterDelta(reading.packageCounters, previous?.packageCounters);
+    if (cpuPackage.began)
         return {...confirmed, detail: `CPU package throttled since the last check${worstCore}`};
 
     // No core entered a throttle, but one was still in it until a moment ago.
@@ -176,6 +161,9 @@ export function assessCpu(reading, previous, {thresholds}) {
     // poll interval.
     if (endedMs > 0)
         return {...confirmed, detail: `Throttling ended since the last check${worstCore}`};
+    if (cpuPackage.endedMs > 0)
+        return {...confirmed, detail: 'CPU package stopped throttling since the last check '
+            + `(after ${formatDuration(cpuPackage.endedMs)})`};
 
     // The cores are still evidence when the package sensor cannot be read.
     const tightest = tightestSensor([

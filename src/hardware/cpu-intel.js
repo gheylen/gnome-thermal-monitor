@@ -5,12 +5,12 @@
 //
 // Two sources, either of which is enough to be useful:
 //
-//   thermal_throttle/*_throttle_count, core_throttle_total_time_ms
+//   thermal_throttle/*_throttle_count, *_throttle_total_time_ms
 //     Per logical CPU, though the events belong to the core or the package; see
 //     src/domain/cpu.js for what each one means.
 //   coretemp's hwmon channels, "Package id N" and "Core N"
 //     `_crit` is TjMax, where the thermal control circuit engages.  `_max` is
-//     ttarget, which the platform tries to stay below; absent on some parts.
+//     the maximum recommended temperature; absent on some parts.
 //     Without coretemp, the x86_pkg_temp thermal zone gives a temperature alone.
 //   tcc_offset_degree_celsius
 //     How far below TjMax the firmware or a tool made the circuit engage. coretemp
@@ -27,11 +27,6 @@ const THERMAL_ROOT = '/sys/class/thermal';
 // Documentation/driver-api/thermal/intel_dptf.rst gives this fixed address.
 const TCC_OFFSET = '/sys/bus/pci/devices/0000:00:04.0/tcc_offset_degree_celsius';
 
-const THROTTLE_COUNT = 'core_throttle_count';
-const THROTTLE_TOTAL_MS = 'core_throttle_total_time_ms';
-// Present alongside the core counters on every CPU with X86_FEATURE_PTS, which
-// is every Intel part this extension targets. Absent otherwise; reads as null.
-const PACKAGE_THROTTLE_COUNT = 'package_throttle_count';
 const PACKAGE_LABEL = /^Package id \d+$/;
 // `create_core_attrs()` labels a core channel "Core N", where N is the core id.
 const CORE_LABEL = /^Core \d+$/;
@@ -56,7 +51,7 @@ async function findCoreThrottleGroups(sysfs) {
         if (!/^cpu\d+$/.test(entry)) continue;
         const cpu = `${CPU_ROOT}/${entry}`;
         const dir = `${cpu}/thermal_throttle`;
-        if (await sysfs.readText(`${dir}/${THROTTLE_COUNT}`) === null) continue;
+        if (await sysfs.readText(`${dir}/core_throttle_count`) === null) continue;
 
         // Both siblings of a core print the same list, so the text is the key.
         // `core_id` and the like will not do: the ABI calls them platform-
@@ -169,21 +164,22 @@ async function sensorAt(sysfs, label, channel, tccOffset) {
 async function read(sysfs, {coreGroups, cpuDirs, zones, channels}) {
     const tccOffset = sysfs.readInt(TCC_OFFSET);
     const at = ({label, channel}) => sensorAt(sysfs, label, channel, tccOffset);
-    const countersOf = async dir => {
+    // The package's are absent, and read as null, without X86_FEATURE_PTS.
+    const countersOf = async (scope, dir) => {
         const [episodes, totalMs] = await Promise.all([
-            sysfs.readInt(`${dir}/${THROTTLE_COUNT}`),
-            sysfs.readInt(`${dir}/${THROTTLE_TOTAL_MS}`),
+            sysfs.readInt(`${dir}/${scope}_throttle_count`),
+            sysfs.readInt(`${dir}/${scope}_throttle_total_time_ms`),
         ]);
         return {episodes, totalMs};
     };
 
-    const [packages, coreTemps, zoneTemps, cores, packageEpisodes] = await Promise.all([
+    const [packages, coreTemps, zoneTemps, cores, packageCounters] = await Promise.all([
         Promise.all(channels.packages.map(at)),
         Promise.all(channels.cores.map(at)),
         Promise.all(zones.map(async zone => ({tempC: await degreesAt(sysfs, zone)}))),
-        Promise.all(coreGroups.map(siblings => Promise.all(siblings.map(countersOf)))),
-        // Copies of one package event, not a signal per core.
-        Promise.all(cpuDirs.map(dir => sysfs.readInt(`${dir}/${PACKAGE_THROTTLE_COUNT}`))),
+        Promise.all(coreGroups.map(siblings =>
+            Promise.all(siblings.map(dir => countersOf('core', dir))))),
+        Promise.all(cpuDirs.map(dir => countersOf('package', dir))),
     ]);
     // The panel has room for one temperature.  With several packages it is the
     // one closest to its limit; without any, the core that is.
@@ -193,7 +189,7 @@ async function read(sysfs, {coreGroups, cpuDirs, zones, channels}) {
 
     return {
         cores,
-        packageEpisodes,
+        packageCounters,
         packageTempC: shown?.tempC ?? null,
         throttlePointC: shown?.throttlePointC ?? null,
         targetC: shown?.targetC ?? null,

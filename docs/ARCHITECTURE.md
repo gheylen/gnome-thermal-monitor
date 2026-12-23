@@ -40,7 +40,7 @@ In practice:
 
 - **Nothing under `src/` imports `extension.js` or `prefs.js`.** They are the
   outermost layer, and both hold something an inner one would like — the live
-  `Gio.Settings`, the bounds the spin rows use. Reaching for either would invert
+  `Gio.Settings`, the preferences window. Reaching for either would invert
   the arrow and put St or Adw in the import graph of a module the Node suite
   loads directly.
 
@@ -186,17 +186,17 @@ Each has a measure, and a check that fails when the measure is missed.
 
 | Quality | Situation | Required | Checked by |
 |---|---|---|---|
-| Correctness | A sensor is hot but nothing throttled | Never *Throttled*: only a hardware report gives that | `make test`, with every line and branch of `src/` covered; `make mutate`, where every planted defect must be caught |
-| Responsiveness | A driver takes long to answer | The shell's thread never waits for a file | `make lint` refuses a synchronous read |
-| Fault tolerance | A backend fails, or a file is missing or holds nonsense | Only that component shows *No data* | `test/backends.test.js`, for every backend |
-| Freshness | A driver stops answering | *No data* within two update intervals, never the old value; one read left waiting, not one per poll | `test/domain/monitor.test.js` |
-| Clean exit | The extension is disabled, also during a read | No widget, timer, signal or notification left | `make test-shell` |
-| Efficiency | A poll | No sensor read twice, no more files than now, no two polls at once | `test/integration.test.js`, `make test-shell` |
-| Power | The GPU is asleep | It stays asleep, at start-up too | `test/hardware/` |
-| Accessibility | Keyboard, screen reader, large text, right-to-left, light or dark | Every row reachable and spoken as a sentence; contrast at least 4.5:1; no state shown by colour alone | `make test-shell`, `test/presentation.test.js` |
+| Correctness | A sensor is hot but nothing throttled | Never *Throttled*: only a hardware report gives that | `make test`, with every line and branch of `src/` covered except `gio.js`, which `make test-gjs` runs; `make mutate`, where every planted defect must be caught; `make test-shell` for what is drawn |
+| Responsiveness | A driver takes long to answer | The shell's thread never waits for a file | `make lint` refuses the synchronous file calls of Gio and GLib |
+| Fault tolerance | A backend fails, or a file is missing or holds nonsense | Only that component shows *No data* | `test/backends.test.js`, for every backend; `test/domain/monitor.test.js` |
+| Freshness | A driver stops answering | *No data* within two update intervals, never the old value; one read left waiting, not one per poll | `test/domain/monitor.test.js`, `make test-shell` |
+| Clean exit | The extension is disabled, also during a read | No widget, timer, signal or notification left, and nothing drawn afterwards | `make test-shell` |
+| Efficiency | A poll | No backend reads a file twice, no more files than now, no two polls at once | `test/backends.test.js`, `test/integration.test.js`, `make test-shell` |
+| Power | The GPU is asleep | It stays asleep, at start-up too | `test/hardware/`, which lists every file read |
+| Accessibility | Keyboard, screen reader, large text, right-to-left, light or dark | Every row reachable and spoken as a sentence; contrast at least 4.5:1 for text and 3:1 for outlines; no state shown by colour alone | `make test-shell`, `test/presentation.test.js` |
 | Compatibility | Any GNOME version in `metadata.json` | Every shell and preferences check passes | `make test-matrix` |
-| Security | Any | No root, no subprocess, no network, no dependency shipped | `make lint`, `make pack` |
-| Extensibility | A new backend | A rule, an adapter and one line in the registry | `test/backends.test.js` runs the example in `CONTRIBUTING.md` |
+| Security | Any | No root, no subprocess, no network, no dependency shipped | `make lint`, where every import has to be on a list; `make pack` |
+| Extensibility | A new backend | A rule, an adapter and an entry in the registry | `test/backends.test.js` runs the example in `CONTRIBUTING.md` |
 
 ## Adding hardware support
 

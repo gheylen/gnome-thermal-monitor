@@ -26,7 +26,8 @@ export const DRIVERS = Object.freeze([
 ]);
 
 /**
- * Logged once at startup for each category where no driver found hardware.
+ * Logged for each category where no driver found hardware, every time the extension
+ * is enabled, which includes unlocking the screen.
  * A category with no entry here is optional and stays silent — the NPU is
  * absent from most machines and should not look like a fault.
  *

@@ -14,7 +14,9 @@ import {Confidence, isWorse, worstOf} from './confidence.js';
  * @property {number|null} tempC
  * @property {number|null} throttlePointC  Where this channel's hardware throttles.
  * @property {number|null} [targetC]
- *   The temperature the platform actively tries to hold below, where it says.
+ *   The maximum temperature recommended for it, where the driver says.
+ * @property {string} [limit]
+ *   What `throttlePointC` is, where it is not the throttle point itself.
  */
 
 /**
@@ -60,7 +62,7 @@ export function hottestSensor(sensors) {
 }
 
 /**
- * At or past the temperature the platform tries to hold. On some parts the offset
+ * At or past the recommended maximum, Intel's Tcontrol. On some parts the offset
  * in `MSR_IA32_TEMPERATURE_TARGET` is zero, so the target equals the trip point
  * and says nothing more.
  *
@@ -97,20 +99,20 @@ export function temperatureLevel(tightest) {
  * @returns {string}
  */
 export function describeHeadroom(sensor) {
-    const {label, tempC, throttlePointC} = sensor;
+    const {label, tempC, throttlePointC, limit = 'throttle point'} = sensor;
     const headroom = throttlePointC - tempC;
     const target = pastTarget(sensor)
-        ? ` and past the ${sensor.targetC}°C it aims to hold`
+        ? ` and past the recommended maximum (${sensor.targetC}°C)`
         : '';
 
     if (label === null) {
         return headroom <= 0
-            ? `At the throttle point (${throttlePointC}°C)${target}`
-            : `${headroom}°C below the throttle point (${throttlePointC}°C)${target}`;
+            ? `At the ${limit} (${throttlePointC}°C)${target}`
+            : `${headroom}°C below the ${limit} (${throttlePointC}°C)${target}`;
     }
     return headroom <= 0
-        ? `${label} at its throttle point (${throttlePointC}°C)${target}`
-        : `${label} at ${tempC}°C, ${headroom}°C below its throttle point `
+        ? `${label} at its ${limit} (${throttlePointC}°C)${target}`
+        : `${label} at ${tempC}°C, ${headroom}°C below its ${limit} `
             + `(${throttlePointC}°C)${target}`;
 }
 

@@ -1,11 +1,8 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The GSettings schema is the enforcing authority for every setting's range,
-// and prefs.js repeats those ranges so the spin buttons can honour them. That
-// duplication carried a comment saying the two were kept in step and nothing
-// that checked it — a drift would have given the user a control that silently
-// refused part of its own range.
+// The GSettings schema is the authority for every setting, its default and its
+// range. The code and the README name them again, so these keep the three in step.
 
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';

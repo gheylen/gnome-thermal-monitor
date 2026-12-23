@@ -64,8 +64,8 @@ driver states, and this project does not present a guess as a fact.
 The timer runs at the configured interval for as long as the extension is
 enabled, so an unattended-but-unlocked laptop keeps reading sysfs every few
 seconds for a panel nobody is looking at. The count scales with the machine:
-three attributes per logical CPU, three per temperature channel, and a
-handful per GPU engine. On a Core Ultra 7 268V that is 65 files per poll, and
+four attributes per logical CPU, three per temperature channel, and a
+handful per GPU engine. On a Core Ultra 7 268V that is about 75 files per poll, and
 `test/integration.test.js` fails when a described laptop needs more than it does now.
 
 Not while *locked*, though: `metadata.json` declares no `session-modes`, so GNOME Shell

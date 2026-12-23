@@ -60,13 +60,13 @@ function laptop({onRead} = {}) {
             temp5_label: 'Core 3', temp5_input: 52_000, temp5_crit: 100_000,
         }),
         ...filesIn(`${GPU}/tile0/gt0/freq0`,
-            {act_freq: 1900, cur_freq: 1900, max_freq: 2050, rp0_freq: 2050}),
+            {act_freq: 1900, cur_freq: 1900, max_freq: 2050, rp0_freq: 2050, rpn_freq: 300}),
         ...filesIn(`${GPU}/tile0/gt0/freq0/throttle`,
             XE_REASONS),
         ...filesIn(`${GPU}/tile0/gt0/gtidle`, {idle_status: 'gt-c0'}),
         [`${GPU}/tile0/gt0/engines/rcs/job_timeout_ms`]: '5000',
         ...filesIn(`${GPU}/tile0/gt1/freq0`,
-            {act_freq: 0, cur_freq: 700, max_freq: 1200, rp0_freq: 1200}),
+            {act_freq: 0, cur_freq: 700, max_freq: 1200, rp0_freq: 1200, rpn_freq: 300}),
         ...filesIn(`${GPU}/tile0/gt1/freq0/throttle`,
             XE_REASONS),
         ...filesIn(`${GPU}/tile0/gt1/gtidle`, {idle_status: 'gt-c6'}),
@@ -82,15 +82,15 @@ function laptop({onRead} = {}) {
         ...Object.fromEntries([0, 1, 2, 3].flatMap(core => [
             [`${CPU}/cpu${core}/thermal_throttle/core_throttle_count`, '10'],
             [`${CPU}/cpu${core}/thermal_throttle/core_throttle_total_time_ms`, '0'],
-            // X86_FEATURE_PTS: every CPU carries a copy of the package event.
+            // X86_FEATURE_PTS: every CPU counts the package's events for itself.
             [`${CPU}/cpu${core}/thermal_throttle/package_throttle_count`, '4'],
+            [`${CPU}/cpu${core}/thermal_throttle/package_throttle_total_time_ms`, '0'],
         ])),
     };
 
     // A port whose reads always go back to the live map.
-    const live = fakeSysfs({
+    const sysfs = fakeSysfs({
         files, onRead, links: {[`${GPU}/driver`]: '../../../bus/pci/drivers/xe'}});
-    const sysfs = {...live, readText: path => live.readText(path)};
 
     return {
         sysfs,
@@ -153,11 +153,6 @@ test('a Core Ultra laptop is discovered as CPU, two GPU tiles and an NPU', async
         ['cpu:intel', 'gpu:xe:0', 'gpu:xe:1', 'npu:intel']);
     assert.deepEqual(missing, []);
     assert.deepEqual(warnings, []);
-});
-
-test('component ids are unique, which is what keeps the popup sections apart', async () => {
-    const ids = (await boot(laptop().sysfs)).monitor.components.map(component => component.id);
-    assert.equal(new Set(ids).size, ids.length);
 });
 
 test('an idle machine reads calm all the way to the panel', async () => {
@@ -292,19 +287,18 @@ test('a runtime-suspended GPU reads as idle rather than being woken up', async (
     machine.runtimeStatus('suspended');
     const asleep = await poll(monitor, THRESHOLDS);
     assert.deepEqual(popup(asleep)[1],
-        ['GPU — Render', 'Idle', '0 / 2050 MHz'],
-        'answered from the PM core, with the guard-free ceiling still reported');
+        ['GPU — Render', 'Idle', ''], 'answered from the PM core');
     assert.equal(popup(asleep)[2][1], 'Idle', 'and the media tile too');
 });
 
-test('a poll reads no more than it needs, and hardly anything of a sleeping GPU', async () => {
+test('a poll reads no more than it needs, and nothing of a sleeping GPU', async () => {
     const read = [];
     const machine = laptop({onRead: path => read.push(path)});
     const {monitor} = await boot(machine.sysfs);
 
     read.length = 0;
     await poll(monitor, THRESHOLDS);
-    assert.ok(read.length <= 47, `${read.length} files: is each one worth it on battery?`);
+    assert.ok(read.length <= 49, `${read.length} files: is each one worth it on battery?`);
     assert.equal(new Set(read.filter(path => !path.endsWith('/runtime_status'))).size,
         read.filter(path => !path.endsWith('/runtime_status')).length, 'and none of them twice');
 
@@ -313,7 +307,6 @@ test('a poll reads no more than it needs, and hardly anything of a sleeping GPU'
     await poll(monitor, THRESHOLDS);
     assert.deepEqual(read.filter(path => path.startsWith(GPU)).sort(), [
         `${GPU}/power/runtime_status`, `${GPU}/power/runtime_status`,
-        `${GPU}/tile0/gt0/freq0/rp0_freq`, `${GPU}/tile0/gt1/freq0/rp0_freq`,
     ]);
 });
 

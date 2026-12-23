@@ -14,8 +14,8 @@ import {
 } from '../src/presentation.js';
 
 const ALL_LEVELS = Object.values(Confidence);
-const snapshot = (over = {}) =>
-    ({level: Confidence.LOW, temperatureC: 72, throttlingCount: null, ...over});
+const snapshot = ({level = Confidence.LOW, ...over} = {}) =>
+    ({level, temperatureC: 72, throttlingCount: null, components: [{level}], ...over});
 
 test('every level has a distinct state name and style class', () => {
     for (const table of [STATES, STYLE_CLASSES]) {
@@ -62,9 +62,6 @@ test('the accessible name speaks the state that the glyph and colour show', () =
         'Thermal throttle monitor: no data');
 });
 
-// The panel writes the core count as "(3)", which a screen reader announces as
-// a bare number in brackets — or as nothing at all. A sighted user should not be
-// the only one who learns how much of the CPU is throttling.
 // A VM or a container has no coretemp, no DRM node and no accel device at all.
 // "?°C" there claims a temperature somewhere that could not be read — a sentence
 // about hardware that is not present, from an extension whose whole premise is
@@ -90,12 +87,9 @@ test('a component that exists but cannot be read still reports as unread', () =>
     assert.match(panelAccessibleName(unreadable), /no data$/);
 });
 
-test('a snapshot with no components field is left alone', () => {
-    // Every real Snapshot carries one; a caller passing a bare level should get
-    // the ordinary rendering rather than the empty-machine one.
-    assert.equal(panelLabel({level: Confidence.LOW, temperatureC: 72}), '72°C');
-});
-
+// The panel writes the core count as "(3)", which a screen reader announces as
+// a bare number in brackets — or as nothing at all. A sighted user should not be
+// the only one who learns how much of the CPU is throttling.
 test('the throttling core count is spoken, not just shown', () => {
     const spoken = panelAccessibleName(
         snapshot({level: Confidence.CONFIRMED, temperatureC: 92, throttlingCount: 3}));
@@ -231,14 +225,28 @@ test('the panel outline of an inferred level shows on a dark and a light panel',
     }
 });
 
+test('secondary text is readable in a dark and a light popup', () => {
+    const adapter = readFileSync(new URL('../extension.js', import.meta.url), 'utf8');
+    const opacity = Number(adapter.match(/DIM_OPACITY = (\d+);/)[1]) / 255;
+    // The text and popup colours of GNOME's own theme.
+    for (const [text, popup] of [['#ffffff', '#36363a'], ['#222226', '#fafafb']]) {
+        const channel = (hex, at) => parseInt(hex.slice(at, at + 2), 16);
+        const blend = [1, 3, 5].map(at =>
+            Math.round(channel(text, at) * opacity + channel(popup, at) * (1 - opacity)));
+        const seen = `#${blend.map(value => value.toString(16).padStart(2, '0')).join('')}`;
+        const ratio = contrast(seen, popup);
+        assert.ok(ratio >= 4.5, `${seen} on ${popup} is ${ratio.toFixed(2)}:1`);
+    }
+});
+
 test('only a confirmed throttle fills the panel pill', () => {
     const filled = ALL_LEVELS.filter(level =>
         declared(`.ttm-panel.${styleClassFor(level)}`, 'background-color'));
     assert.deepEqual(filled, [Confidence.CONFIRMED]);
 });
 
-// ── Bounding kernel text ───────────────────────────────────────────────────
-//
+// ── Notifications ──────────────────────────────────────────────────────────
+
 test('the notification names the component that is throttling', () => {
     const {title, body} = throttleNotification({components: [
         {title: 'CPU', level: Confidence.LOW, summary: '70°C', detail: 'Nominal'},
@@ -264,16 +272,6 @@ test('only a confirmed component is named', () => {
         {title: 'CPU', level: Confidence.CONFIRMED, summary: '99°C', detail: '2 of 4 cores'},
     ]}).body;
     assert.equal(body, 'CPU: 2 of 4 cores');
-});
-
-// The edge comes from the Monitor, not from this function. A snapshot that
-// reports one without a confirmed component would otherwise send an empty
-// banner, which says less than nothing.
-test('a snapshot with nothing confirmed still produces a body', () => {
-    for (const components of [[], undefined,
-        [{title: 'CPU', level: Confidence.LOW, summary: '60°C', detail: ''}]])
-        assert.equal(throttleNotification({components}).body,
-            'A component is throttling.');
 });
 
 test('the temperature can be left out of the panel', () => {

@@ -64,7 +64,8 @@ That layering is enforced by `no-restricted-imports` rules in
 
 ## Adding hardware support
 
-Supporting new silicon is a rule, an adapter and one line in the registry. The
+Supporting new silicon is a rule, an adapter, an entry in the registry and a test. The
+example below calls the hardware `mine`: use the name of its driver instead. The
 `Driver` and `Component` contracts are documented in `src/domain/discovery.js` and
 `src/domain/monitor.js`.
 
@@ -119,11 +120,13 @@ export default {
 };
 ```
 
-**3. The registry.** Add it to `DRIVERS` in `src/hardware/index.js`. A new category
+**3. The registry.** Import it in `src/hardware/index.js` and add it to `DRIVERS`. A new category
 also gets an entry in `CATEGORY_WARNINGS`, unless the hardware is optional and its
 absence is no fault.
 
-**4. The tests.** `fakeSysfs` describes a machine as a map of paths to contents:
+**4. The tests.** Import the rule and the adapter, and cover every line and branch of
+both: `make test` requires that. `fakeSysfs` describes a machine as a map of paths to
+contents:
 
 ```js
 const sysfs = fakeSysfs({

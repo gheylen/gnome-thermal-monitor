@@ -34,7 +34,7 @@ async function findChannel(sysfs, device) {
     for (const {label, channel} of await temperatureChannels(sysfs, device)) {
         if (await sysfs.readText(`${channel}_input`) === null) continue;
         firstChannel ??= channel;
-        if (label !== null && !byLabel.has(label)) byLabel.set(label, channel);
+        if (label !== null) byLabel.set(label, channel);
     }
 
     // Some k10temp versions ship no labels at all.
@@ -61,7 +61,6 @@ async function read(sysfs, channels) {
     const shown = tightestSensor(sensors) ?? hottestSensor(sensors);
     return {
         cores: [],           // No per-core counter exists; see the module comment.
-        packageEpisodes: [], // Nor a package one: k10temp publishes no counters.
         packageTempC: shown?.tempC ?? null,
         throttlePointC: shown?.throttlePointC ?? null,
     };

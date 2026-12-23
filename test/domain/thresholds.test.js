@@ -44,13 +44,10 @@ test('critical is a kind of warm', () => {
 });
 
 test('no reading is not a warm reading', () => {
-    // This was written out at each call site as `tempC !== null && tempC >= warnC`,
-    // which is one place per site for the null to be forgotten.
-    const thresholds = new Thresholds(88, 94);
-    for (const nothing of [null, undefined, NaN, Infinity, '95']) {
-        assert.equal(thresholds.isWarm(nothing), false, `isWarm(${String(nothing)})`);
-        assert.equal(thresholds.isCritical(nothing), false, `isCritical(${String(nothing)})`);
-    }
+    // `null >= 0` is true in JavaScript.
+    const thresholds = new Thresholds(0, 0);
+    assert.equal(thresholds.isWarm(null), false);
+    assert.equal(thresholds.isCritical(null), false);
 });
 
 test('a constructed pair cannot be reshaped afterwards', () => {

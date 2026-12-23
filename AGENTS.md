@@ -87,7 +87,7 @@ catching — everything is internally consistent right up until it meets a kerne
   here lands in the compositor.
 - **`CONFIRMED` means the hardware itself said so.** Never raise a verdict's
   level on inference. Temperature caps at `HIGH`, frequency at `LOW`.
-- **A temperature is meaningless without its trip point.** TjMax runs from 85 °C
+- **A temperature is meaningless without its trip point.** TjMax runs from 70 °C
   to 125 °C across the parts `coretemp` knows about, so the CPU rule measures
   headroom below `tempN_crit` rather than against an absolute number — on every
   channel the driver publishes, each against its own `_crit`, never one sensor's

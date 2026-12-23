@@ -34,7 +34,7 @@ const DRIVER = 'i915';
  * capitalised in both.
  *
  * @param {{freqDir: string, perGt: boolean}} gt
- * @param {'act'|'cur'|'max'|'min'|'RP0'} name
+ * @param {'act'|'cur'|'max'|'RP0'} name
  * @returns {string}
  */
 const frequencyPath = ({freqDir, perGt}, name) =>
@@ -87,7 +87,7 @@ async function read(sysfs, gt) {
     const throttleReason = async name =>
         gt.perGt ? sysfs.readInt(`${gt.freqDir}/throttle_reason_${name}`) : null;
 
-    // 0 when the engines are parked or the device is suspended.
+    // 0 when the device is suspended, and from Gen 12 also when the engines are parked.
     const actualMhz = await frequency('act');
     const idle = actualMhz === 0;
 

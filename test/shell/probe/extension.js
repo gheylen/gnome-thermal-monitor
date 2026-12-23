@@ -137,7 +137,9 @@ async function run() {
     check('the menu opens', button().menu.isOpen);
     for (const row of button()._rows.values()) {
         check(`the row "${row._title.text}" is drawn, spoken and focusable`,
-            row._state.text !== '' && row.accessible_name !== '' && row.can_focus && row.reactive);
+            row._state.text !== '' && row.can_focus && row.reactive
+                && row.accessible_name.startsWith(`${row._title.text}: ${row._state.text}`)
+                && row.accessible_name.endsWith(row._detail.text), row.accessible_name);
     }
     say(`#   this machine: ${button()._label.text}`);
     await shoot('live');
@@ -166,9 +168,16 @@ async function run() {
     // ── Hiding ─────────────────────────────────────────────────────────────
 
     settings.set_boolean('hide-when-nominal', true);
-    button()._render(snapshotOf('calm'));
+    const render = state => button()._render({...snapshotOf(state), components: []});
+    render('calm');
     check('hide-when-nominal hides a calm indicator', !button().container.visible);
-    button()._render(snapshotOf('medium'));
+    render('medium');
+    button().menu.open();
+    render('calm');
+    check('but not while its menu is open', button().container.visible && button().menu.isOpen);
+    button().menu.close();
+    render('calm');
+    render('medium');
     check('and a warning brings it back', button().container.visible);
     settings.set_boolean('hide-when-nominal', false);
 
@@ -178,6 +187,11 @@ async function run() {
     button().container.visible = false;
     for (const state of Object.keys(MACHINE)) {
         actor._render(snapshotOf(state));
+        const {level} = snapshotOf(state);
+        check(`the panel shows ${level} by its own class and icon`,
+            actor._panel.style_class === `ttm-panel ttm-${level}`
+            && (actor._icon.gicon === actor._warning) === ['confirmed', 'high'].includes(level),
+            actor._panel.style_class);
         await sleep(200);
         const box = actor.get_transformed_extents();
         await shoot(`panel-${state}`,
@@ -239,12 +253,18 @@ async function run() {
     await sleep(300);
 
     const desktop = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+    actor.menu.close(); // an open menu does not follow its button
     desktop.set_double('text-scaling-factor', 1.5);
     await sleep(500);
+    actor.menu.open();
+    await sleep(400);
     await shoot('large-text', corner(760, 640));
+    actor.menu.close();
     desktop.reset('text-scaling-factor');
     desktop.set_string('color-scheme', 'prefer-light');
     await sleep(500);
+    actor.menu.open();
+    await sleep(400);
     await shoot('light');
     actor.menu.close();
     actor.destroy();
@@ -256,6 +276,16 @@ async function run() {
     await sleep(400);
     await shoot('no-hardware', corner(400, 160));
     empty.destroy();
+
+    // ── A driver that stops answering ──────────────────────────────────────
+
+    for (const component of button()._monitor.components.slice(0, 1)) {
+        component.read = () => new Promise(() => {});
+        settings.set_int('poll-interval', 1);
+        const row = button()._rows.get(component.id);
+        check('a driver that stops answering says so',
+            await until(() => row._state.text === 'No data'), row._state.text);
+    }
 
     // ── Teardown ───────────────────────────────────────────────────────────
 
@@ -297,6 +327,18 @@ async function run() {
     const slots = () => Main.panel._rightBox.get_children().length;
     const {stateObj} = extension;
     const before = slots();
+    const late = button();
+    await until(() => !late._polling);
+    let answer;
+    let updates = 0;
+    late._monitor.read = () => new Promise(resolve => { answer = resolve; });
+    late._monitor.update = () => { updates++; };
+    late._refresh();
+    stateObj.disable();
+    answer([]);
+    await sleep(50);
+    check('a read that ends after switching off is dropped', updates === 0);
+    stateObj.enable();
     for (const wait of [null, 0, 1, 2, 5, 10, 20, 40]) {
         stateObj.disable();
         stateObj.enable();
