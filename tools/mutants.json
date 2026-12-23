@@ -1087,8 +1087,8 @@
   },
   {
     "file": "src/sysfs/gio.js",
-    "from": "read_async(PRIORITY, cancellable)",
-    "to": "read_async(PRIORITY, null)",
+    "from": "read_async(PRIORITY, cancellable);\n            try {\n                const bytes = await file.read_bytes_async(MAX_BYTES, PRIORITY, cancellable);",
+    "to": "read_async(PRIORITY, null);\n            try {\n                const bytes = await file.read_bytes_async(MAX_BYTES, PRIORITY, null);",
     "describes": "Gio: a read that cannot be cancelled",
     "suite": "gjs"
   },
