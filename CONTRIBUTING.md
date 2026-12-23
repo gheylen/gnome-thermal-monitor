@@ -191,6 +191,17 @@ and the startup log — the bug-report template lists the exact commands.
 If you are reporting a wrong verdict, the popup detail line and the value of the
 relevant sysfs file are what make it reproducible as a test.
 
+## Supporting a new GNOME version
+
+GNOME Shell does not load an extension whose `metadata.json` leaves out its
+version, so every GNOME release needs a change here:
+
+1. Add the version to `shell-version` in `metadata.json`, and to the badge and the
+   tested versions in the README.
+2. On that version, run `make test-shell` and `make test-prefs`, and look at the
+   screenshots.
+3. Release a new version.
+
 ## Releasing
 
 1. On a machine with the hardware, make the pass in
