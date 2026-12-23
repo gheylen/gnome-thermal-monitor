@@ -115,6 +115,6 @@ ignored. AMD processors publish no throttle counter, so AMD hardware stops at *H
 
 | Machine | Kernel, GNOME | Observed |
 |---|---|---|
-| Intel Core Ultra 7 268V (Lunar Lake) | 7.3.9, 51 | CPU core throttling reported, with core counts and times. Both `xe` GPU engines and the NPU found and read. No GPU throttling seen. |
+| Intel Core Ultra 7 268V (Lunar Lake) | 7.3.9, 51 | CPU core throttling reported, with core counts and times. In 150 checks these agreed with a separate, faster reading of the same counters. Both `xe` GPU engines and the NPU found and read. No GPU throttling seen. |
 
 [Checking on real hardware](HARDWARE-CHECK.md) explains how to add yours.

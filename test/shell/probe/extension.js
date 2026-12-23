@@ -173,11 +173,12 @@ async function run() {
 
     // Nobody touches this machine, so the first banner stays until the second comes.
     const tray = Main.messageTray;
+    const shown = () => tray._notificationState === MessageTray.State.SHOWN
+        && tray._banner && tray._notification?.source === ourSources()[0];
     for (const source of tray.getSources()) source.destroy();
     tray.bannerBlocked = false;
     button()._notify(snapshotOf('confirmed'));
-    check('it is shown on the screen', await until(() => tray._notification?.source === ourSources()[0]
-        && tray._notificationState === MessageTray.State.SHOWN));
+    check('it is shown on the screen', await until(shown));
     const newer = snapshotOf('confirmed');
     newer.components[0].detail = '5 of 8 cores throttled since the last check (worst core: 2.0 s)';
     button()._notify(newer);
@@ -187,6 +188,9 @@ async function run() {
     check('and its place on the screen', tray._banner && tray._notification?.body.includes('5 of 8 cores'),
         tray._notification?.body ?? 'no banner');
     await shoot('notification', [(global.stage.width - 600) / 2, 0, 600, 200]);
+    tray._expireNotification();
+    button()._notify(snapshotOf('confirmed'));
+    check('also while the last one slides out', await until(shown));
     ourSources()[0]?.notifications[0]?.destroy();
     await until(() => !tray._banner);
 
@@ -198,8 +202,7 @@ async function run() {
     const missed = ourSources()[0]?.notifications[0]?.datetime;
     banners.reset('show-banners');
     button()._notify(snapshotOf('confirmed'));
-    check('and not the next one, with the same words',
-        await until(() => tray._banner && tray._notification?.source === ourSources()[0], 2000));
+    check('and not the next one, with the same words', await until(shown));
     check('which has a time of its own',
         ourSources()[0]?.notifications[0]?.datetime.difference(missed) > 0);
     ourSources()[0]?.notifications[0]?.destroy();
@@ -347,7 +350,8 @@ async function run() {
     container.connect('destroy', () => gone.add('container'));
     // Everything that could still call this monitor afterwards: both timers and the
     // settings signal.
-    const {_monitor: monitor} = button();
+    const old = button();
+    const {_monitor: monitor} = old;
     const calls = [];
     for (const name of ['read', 'reassess']) {
         const original = monitor[name];
@@ -363,6 +367,7 @@ async function run() {
     await sleep(400);
     Main.extensionManager.disableExtension(UUID);
     check('disabling removes the indicator', await until(() => !button()));
+    old._monitor = monitor; // which it let go of, and with it the calls to count
     check('and its open menu', gone.has('menu'));
     check('and its slot in the panel', gone.has('container'));
     check('and its notifications', ourSources().length === 0);
@@ -395,10 +400,12 @@ async function run() {
     await until(() => !late._polling);
     let answer;
     let updates = 0;
-    late._monitor.read = () => new Promise(resolve => { answer = resolve; });
-    late._monitor.update = () => { updates++; };
+    const pending = late._monitor;
+    pending.read = () => new Promise(resolve => { answer = resolve; });
+    pending.update = () => { updates++; };
     late._refresh();
     stateObj.disable();
+    late._monitor = pending;
     answer([]);
     await sleep(50);
     check('a read that ends after switching off is dropped', updates === 0);

@@ -316,28 +316,6 @@ class ThermalIndicator extends PanelMenu.Button {
         this._scheduleLingerExpiry(snapshot.lingerUntilMs);
     }
 
-    /**
-     * This extension's own notification source. The shell destroys it with its last
-     * notification, so the reference has to go too.
-     *
-     * @returns {MessageTray.Source}
-     */
-    _source() {
-        if (this._notificationSource) return this._notificationSource;
-
-        const source = new MessageTray.Source({
-            title: TITLE,
-            iconName: 'dialog-warning-symbolic',
-        });
-        source.connect('destroy', () => {
-            this._notificationSource = null;
-        });
-        Main.messageTray.add(source);
-
-        this._notificationSource = source;
-        return source;
-    }
-
     /** @param {import('./src/domain/monitor.js').Snapshot} snapshot */
     _notifyIfDue(snapshot) {
         const intervalMs = this._settings.get_boolean('notify-on-throttle')
@@ -347,21 +325,24 @@ class ThermalIndicator extends PanelMenu.Button {
 
     /** @param {import('./src/domain/monitor.js').Snapshot} snapshot */
     _notify(snapshot) {
-        const source = this._source();
-        const {title, body} = throttleNotification(snapshot);
+        // One at a time, and a new one rather than an update: in GNOME 49 to 51, updating one
+        // while it slides out ends the banners of every application (fixed in 50.7 and 51.2).
+        this.clearNotifications();
+        const source = new MessageTray.Source({
+            title: TITLE,
+            iconName: 'dialog-warning-symbolic',
+        });
+        // The shell destroys it with its last notification.
+        source.connect('destroy', () => {
+            this._notificationSource = null;
+        });
+        Main.messageTray.add(source);
+        this._notificationSource = source;
 
         // Not transient, unlike `Main.notify()`: a missed banner should still be in
-        // the message list, until it is dismissed or the screen locks. An earlier one is
-        // updated, as the shell does for an application that replaces its own.
-        const [earlier] = source.notifications;
-        if (earlier) {
-            // Only a change to false asks for a banner, and one missed during Do Not Disturb
-            // is still false. The same text again would keep the old time.
-            earlier.acknowledged = true;
-            earlier.set({title, body, datetime: GLib.DateTime.new_now_local(), acknowledged: false});
-        } else {
-            source.addNotification(new MessageTray.Notification({source, title, body}));
-        }
+        // the message list, until it is dismissed or the screen locks.
+        const {title, body} = throttleNotification(snapshot);
+        source.addNotification(new MessageTray.Notification({source, title, body}));
     }
 
     /**
