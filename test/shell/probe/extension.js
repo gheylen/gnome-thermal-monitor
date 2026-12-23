@@ -14,6 +14,7 @@ import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 const UUID = GLib.getenv('TTM_UUID');
 const SHOTS = GLib.getenv('TTM_SHOTS');
@@ -167,9 +168,28 @@ async function run() {
     check('dismissing it retires the source', ourSources().length === 0);
     button()._notify(snapshotOf('confirmed'));
     check('and the next one still arrives', ourSources().length === 1);
+    ourSources()[0]?.notifications[0]?.destroy();
+
+    // Nobody touches this machine, so the first banner stays until the second comes.
+    const tray = Main.messageTray;
+    for (const source of tray.getSources()) source.destroy();
+    tray.bannerBlocked = false;
     button()._notify(snapshotOf('confirmed'));
+    check('it is shown on the screen', await until(() => tray._notification?.source === ourSources()[0]
+        && tray._notificationState === MessageTray.State.SHOWN));
+    const newer = snapshotOf('confirmed');
+    newer.components[0].detail = '5 of 8 cores throttled since the last check (worst core: 2.0 s)';
+    button()._notify(newer);
+    await sleep(500);
     check('a newer one takes its place', ourSources()[0]?.notifications.length === 1,
         `${ourSources()[0]?.notifications.length} in the list`);
+    check('and its place on the screen', tray._banner && tray._notification?.body.includes('5 of 8 cores'),
+        tray._notification?.body ?? 'no banner');
+    await shoot('notification', [(global.stage.width - 600) / 2, 0, 600, 200]);
+    ourSources()[0]?.notifications[0]?.destroy();
+    await until(() => !tray._banner);
+    tray.bannerBlocked = true;
+    button()._notify(snapshotOf('confirmed'));
 
     // ── Hiding ─────────────────────────────────────────────────────────────
 

@@ -1087,8 +1087,8 @@
   },
   {
     "file": "src/sysfs/gio.js",
-    "from": "read_async(PRIORITY, cancellable);\n            try {\n                const bytes = await file.read_bytes_async(MAX_BYTES, PRIORITY, cancellable);",
-    "to": "read_async(PRIORITY, null);\n            try {\n                const bytes = await file.read_bytes_async(MAX_BYTES, PRIORITY, null);",
+    "from": "read_bytes_async(MAX_BYTES, PRIORITY, cancellable)",
+    "to": "read_bytes_async(MAX_BYTES, PRIORITY, null)",
     "describes": "Gio: a read that cannot be cancelled",
     "suite": "gjs"
   },
@@ -1226,7 +1226,7 @@
   },
   {
     "file": "src/domain/cpu.js",
-    "from": "total === 0 ? ['this CPU does not report throttling'] : []",
+    "from": "total === 0 ? ['this system does not report CPU throttling'] : []",
     "to": "[]",
     "describes": "CPU: silent about having no counters"
   },
@@ -1248,5 +1248,19 @@
     "from": "idle ? null : frequency('max')",
     "to": "frequency('max')",
     "describes": "Xe: a parked GT is asked for a limit nobody shows"
+  },
+  {
+    "file": "src/sysfs/gio.js",
+    "from": "read_async(PRIORITY, OPENING)",
+    "to": "read_async(PRIORITY, cancellable)",
+    "describes": "Gio: a cancelled read leaves its file open",
+    "suite": "gjs"
+  },
+  {
+    "file": "src/sysfs/gio.js",
+    "from": "PRIORITY, OPENING);\n            try {\n                let batch;",
+    "to": "PRIORITY, cancellable);\n            try {\n                let batch;",
+    "describes": "Gio: a cancelled listing leaves its directory open",
+    "suite": "gjs"
   }
 ]

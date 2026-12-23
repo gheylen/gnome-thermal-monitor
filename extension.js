@@ -347,12 +347,11 @@ class ThermalIndicator extends PanelMenu.Button {
         const {title, body} = throttleNotification(snapshot);
 
         // Not transient, unlike `Main.notify()`: a missed banner should still be in
-        // the message list, until it is dismissed or the screen locks. The new one goes
-        // first, because the source is destroyed with its last notification.
-        const outdated = [...source.notifications];
-        source.addNotification(new MessageTray.Notification({source, title, body}));
-        for (const notification of outdated)
-            notification.destroy(MessageTray.NotificationDestroyedReason.REPLACED);
+        // the message list, until it is dismissed or the screen locks. An earlier one is
+        // updated, as the shell does for an application that replaces its own.
+        const [earlier] = source.notifications;
+        if (earlier) earlier.set({title, body, acknowledged: false});
+        else source.addNotification(new MessageTray.Notification({source, title, body}));
     }
 
     /**

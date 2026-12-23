@@ -156,11 +156,11 @@ test('and says so, because no throttle reported is then no news', () => {
     const silent = tempC => ({...reading([], tempC), throttlePointC: 100});
     const detail = (now, thresholds) => assessCpu(now, null, {...context, thresholds}).detail;
     assert.equal(detail(silent(60), context.thresholds),
-        '40°C below the throttle point (100°C) — this CPU does not report throttling');
+        '40°C below the throttle point (100°C) — this system does not report CPU throttling');
     assert.equal(detail(reading([], 60), context.thresholds),
-        'No throttle point published — this CPU does not report throttling');
+        'No throttle point published — this system does not report CPU throttling');
     assert.equal(detail(reading([], 94), NO_THRESHOLDS),
-        'No throttle point published, so judged by a typical 94°C — this CPU does not report throttling');
+        'No throttle point published, so judged by a typical 94°C — this system does not report CPU throttling');
 });
 
 // ── Which counter, and when ────────────────────────────────────────────────

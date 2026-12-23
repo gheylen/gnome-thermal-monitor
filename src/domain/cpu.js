@@ -178,8 +178,9 @@ export function assessCpu(reading, previous, {thresholds}) {
     if (tempC === null && tightest === null)
         return {level: Confidence.UNKNOWN, summary, detail: 'Temperature unreadable'};
 
-    // Without counters, as on AMD, the absence of a throttle here proves nothing.
-    const silence = total === 0 ? ['this CPU does not report throttling'] : [];
+    // Without counters, the absence of a throttle here proves nothing. AMD has none, and
+    // Linux makes none where the firmware takes the interrupt (`intel_init_thermal()`).
+    const silence = total === 0 ? ['this system does not report CPU throttling'] : [];
 
     // The custom temperatures judge the panel's figure: a warning about a sensor
     // the user cannot see would have no visible cause.

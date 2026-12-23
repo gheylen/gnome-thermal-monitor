@@ -27,6 +27,12 @@ const MAX_BYTES = 4096;
 const PRIORITY = GLib.PRIORITY_DEFAULT_IDLE;
 
 /**
+ * Opening is not cancelled: Gio would drop the open file, and it would stay open until
+ * the garbage collector finds it. The first read after it is.
+ */
+const OPENING = null;
+
+/**
  * @param {Gio.Cancellable} cancellable  Ends every read in flight. A cancelled read
  *   answers like a missing file, so ask the cancellable before believing one.
  * @returns {import('./port.js').Sysfs}
@@ -34,7 +40,7 @@ const PRIORITY = GLib.PRIORITY_DEFAULT_IDLE;
 export function createSysfs(cancellable) {
     async function readBytes(path) {
         try {
-            const file = await Gio.File.new_for_path(path).read_async(PRIORITY, cancellable);
+            const file = await Gio.File.new_for_path(path).read_async(PRIORITY, OPENING);
             try {
                 const bytes = await file.read_bytes_async(MAX_BYTES, PRIORITY, cancellable);
                 return bytes.toArray();
@@ -51,14 +57,17 @@ export function createSysfs(cancellable) {
             const names = [];
             const entries = await Gio.File.new_for_path(path).enumerate_children_async(
                 Gio.FILE_ATTRIBUTE_STANDARD_NAME, Gio.FileQueryInfoFlags.NONE,
-                PRIORITY, cancellable);
-            let batch;
-            do {
-                batch = await entries.next_files_async(BATCH, PRIORITY, cancellable);
-                names.push(...batch.map(info => info.get_name()));
-            } while (batch.length > 0);
-            await entries.close_async(PRIORITY, cancellable);
-            return names;
+                PRIORITY, OPENING);
+            try {
+                let batch;
+                do {
+                    batch = await entries.next_files_async(BATCH, PRIORITY, cancellable);
+                    names.push(...batch.map(info => info.get_name()));
+                } while (batch.length > 0);
+                return names;
+            } finally {
+                await entries.close_async(PRIORITY, null);
+            }
         } catch {
             return [];
         }

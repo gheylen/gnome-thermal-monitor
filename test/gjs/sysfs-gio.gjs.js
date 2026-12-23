@@ -77,7 +77,19 @@ GLib.idle_add(150, () => {
 await gioSysfs.readText(`${root}/device/name`);
 check('a read lets the shell draw first', !drawing);
 
-// What extension.js relies on at teardown: nothing rejects, and nothing is left waiting.
+// What extension.js relies on at teardown: nothing rejects, and nothing is left waiting or
+// open. The pause lets the files be opened before the cancel, and their answers come after.
+const openFiles = async () => (await createSysfs(new Gio.Cancellable()).list('/proc/self/fd')).length;
+const openBefore = await openFiles();
+const locked = new Gio.Cancellable();
+const lockedSysfs = createSysfs(locked);
+const abandoned = Array.from({length: 20}, () =>
+    [lockedSysfs.readText(`${root}/device/name`), lockedSysfs.list(`${root}/many`)]).flat();
+GLib.usleep(100_000);
+locked.cancel();
+await Promise.all(abandoned);
+deepEqual('a cancelled read leaves no file open', await openFiles(), openBefore);
+
 const inFlight = [
     gioSysfs.readText(`${root}/device/name`),
     gioSysfs.list(`${root}/cpu`),
