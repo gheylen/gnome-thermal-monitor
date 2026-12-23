@@ -51,7 +51,7 @@ export const NO_THRESHOLDS = new Thresholds(Infinity, Infinity);
 
 /**
  * What stands in for a throttle point on a CPU that publishes none, which is
- * every Zen: `k10temp` offers `temp1_crit` only below family 17h.  An assumption,
+ * every Zen: `k10temp` offers `temp1_crit` only below family 17h. An assumption,
  * and worded as one.
  */
 export const ASSUMED_THRESHOLDS = new Thresholds(88, 94);

@@ -30,7 +30,7 @@ import {Confidence, isNominal, isThrottling, worstOf} from './confidence.js';
  * @property {() => Promise<object|null>} read
  * @property {(reading: object|null, previous: object|null|undefined, context: Context) => Verdict} assess
  * @property {(reading: object|null) => number|null} [temperatureC]
- *   Optional projection.  A component that measures the CPU package offers it
+ *   Optional projection. A component that measures the CPU package offers it
  *   here; the first non-null wins and becomes `Context.packageTempC`.
  * @property {(reading: object) => number|null} [throttlePointC]
  *   Optional projection, only consulted on the component that won above, whose

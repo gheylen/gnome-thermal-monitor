@@ -7,9 +7,9 @@
 /**
  * @typedef {object} SysfsPrimitives  The three operations an adapter must supply.
  * @property {(path: string) => Promise<Uint8Array|null>} readBytes
- *   Whole-file contents.  `null` if absent or unreadable.
+ *   Whole-file contents. `null` if absent or unreadable.
  * @property {(path: string) => Promise<string[]>} list
- *   Entry names directly under `path`.  `[]` if absent or unreadable.
+ *   Entry names directly under `path`. `[]` if absent or unreadable.
  * @property {(path: string) => Promise<string|null>} driverOf
  *   Basename of the `driver` symlink under a device directory, or `null`.
  *

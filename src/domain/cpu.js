@@ -4,7 +4,7 @@
 // CPU throttle rules.
 //
 // The headline signal is the number of cores that entered a thermal throttle
-// since the previous poll.  Only the chip itself sets that bit, which makes it
+// since the previous poll. Only the chip itself sets that bit, which makes it
 // proof rather than inference — one of the two signals in this extension that
 // earn CONFIRMED (the other is the GPU drivers' throttle reason flags; see
 // src/domain/gpu.js).
@@ -14,17 +14,16 @@
 //   *_throttle_count          moves when an interrupt finds it throttling
 //   *_throttle_total_time_ms  moves when an episode ends
 //
-// They must stay independent.  The kernel counts an episode more than 10 °C below
-// TjMax but never times it, so a count without a duration is normal.  Every CPU
+// They must stay independent. The kernel counts an episode more than 10 °C below
+// TjMax but never times it, so a count without a duration is normal. Every CPU
 // counts the package's events for itself, and the kernel may direct the interrupt
 // to one of them, so the question there is "did any move", never "how many".
 //
 // The kernel calls the bit behind them THERM_STATUS_PROCHOT, but it is the SDM's
 // Thermal Status, and not the external PROCHOT# pin, which need not be thermal.
-// So this rule never says PROCHOT.
 //
 // When no counter moved, the verdict falls back to the temperature tier, which
-// never exceeds HIGH.  A CPU without counters (AMD's k10temp) reports an empty
+// never exceeds HIGH. A CPU without counters (AMD's k10temp) reports an empty
 // core array and always lands there.
 
 import {Confidence} from './confidence.js';
@@ -87,9 +86,9 @@ const advanced = (now, before) => now !== null && before !== null && now > befor
  * @param {CpuCounters[]|null|undefined} previous
  * @returns {{began: boolean, endedMs: number}}
  *   `began` if any CPU entered a throttle; `endedMs` is how much throttled time
- *   the busiest CPU banked during this interval, or 0 if none did.  Not one
+ *   the busiest CPU banked during this interval, or 0 if none did. Not one
  *   episode's length: `total_time_ms` is an accumulator, so a poll that spans
- *   several short episodes reports their sum.  See `assessCpu`.
+ *   several short episodes reports their sum. See `assessCpu`.
  */
 function counterDelta(current, previous) {
     if (!current || !previous || current.length !== previous.length) return {began: false, endedMs: 0};

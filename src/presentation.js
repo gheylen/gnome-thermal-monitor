@@ -125,7 +125,7 @@ export const lingerNote = snapshot =>
  * One component's popup row, as the parts the shell adapter lays out.
  *
  * `reading` is the rule's own headline, dropped where it would only repeat the
- * state beside it ("Idle … Idle").  `spoken` is the whole row as one sentence,
+ * state beside it ("Idle … Idle"). `spoken` is the whole row as one sentence,
  * because a screen reader is given the row rather than its labels.
  *
  * @param {{title: string} & import('./domain/monitor.js').Verdict} component

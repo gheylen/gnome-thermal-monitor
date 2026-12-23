@@ -9,7 +9,7 @@
 //     Per logical CPU, though the events belong to the core or the package; see
 //     src/domain/cpu.js for what each one means.
 //   coretemp's hwmon channels, "Package id N" and "Core N"
-//     `_crit` is TjMax, where the thermal control circuit engages.  `_max` is
+//     `_crit` is TjMax, where the thermal control circuit engages. `_max` is
 //     the maximum recommended temperature; absent on some parts.
 //     Without coretemp, the x86_pkg_temp thermal zone gives a temperature alone.
 //   tcc_offset_degree_celsius
@@ -110,7 +110,7 @@ async function findCoretempChannels(sysfs) {
 
 /**
  * Fallback for systems without coretemp: the thermal framework's package zones,
- * one per socket.  Their numbers are platform-specific, so match on `type`.
+ * one per socket. Their numbers are platform-specific, so match on `type`.
  *
  * @param {import('../sysfs/port.js').Sysfs} sysfs
  * @returns {Promise<string[]>} Temperature files.
@@ -181,7 +181,7 @@ async function read(sysfs, {coreGroups, cpuDirs, zones, channels}) {
             Promise.all(siblings.map(dir => countersOf('core', dir))))),
         Promise.all(cpuDirs.map(dir => countersOf('package', dir))),
     ]);
-    // The panel has room for one temperature.  With several packages it is the
+    // The panel has room for one temperature. With several packages it is the
     // one closest to its limit; without any, the core that is.
     const shown = tightestSensor(packages) ?? packages[0]
         ?? hottestSensor(zoneTemps)

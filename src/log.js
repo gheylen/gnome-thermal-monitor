@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Diagnostics port.  Everything the extension says to the journal goes through
+// Diagnostics port. Everything the extension says to the journal goes through
 // here, so `journalctl | grep ThermalThrottleMonitor` catches all of it.
 
 const PREFIX = '[ThermalThrottleMonitor]';

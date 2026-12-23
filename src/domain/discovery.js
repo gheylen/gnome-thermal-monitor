@@ -52,7 +52,7 @@ export async function discoverComponents(drivers, sysfs, onWarning) {
 
 /**
  * Number the components that share a title, such as the render engines of an
- * integrated and a discrete GPU.  Done here because they can belong to different
+ * integrated and a discrete GPU. Done here because they can belong to different
  * drivers, neither of which knows of the other.
  *
  * @param {import('./monitor.js').Component[]} components

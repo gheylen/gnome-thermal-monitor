@@ -175,11 +175,18 @@ test('absent throttle registers read as null rather than as zero', async () => {
 // Every frequency attribute xe publishes is behind `guard(xe_pm_runtime)`, which
 // resumes unconditionally, so the wake happened at the first read of the poll.
 // The test below is the one that keeps the GPU asleep.
-test('a parked GT does not have its throttle registers read', async () => {
-    const files = gt(`${DEVICE}/tile0/gt0`, {act: 0, status: 1, thermal: 1, prochot: 1});
-    const reading = await (await driver.discover(machine(files)))[0].read();
-    assert.equal(reading.idle, true);
-    assert.deepEqual([reading.throttled, reading.slowedBy], [null, null]);
+test('a parked GT is asked for its ceiling and nothing else', async () => {
+    const read = [];
+    const sysfs = fakeSysfs({
+        files: {...powered(), ...gt(`${DEVICE}/tile0/gt0`, {act: 0, status: 1, thermal: 1, prochot: 1})},
+        links: {[`${DEVICE}/driver`]: '../../../bus/pci/drivers/xe'},
+        onRead: path => read.push(path.split('/').at(-1)),
+    });
+    const [component] = await driver.discover(sysfs);
+    read.length = 0;
+    const reading = await component.read();
+    assert.deepEqual([reading.idle, reading.throttled, reading.slowedBy], [true, null, null]);
+    assert.deepEqual(read.sort(), ['act_freq', 'idle_status', 'rp0_freq', 'runtime_status']);
 });
 
 test('a parked GT has no clock, even where it still had one a moment earlier', async () => {

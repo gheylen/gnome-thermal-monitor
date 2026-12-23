@@ -4,7 +4,7 @@
 // Whether a device is asleep, asked without waking it.
 //
 // Reading most GPU attributes resumes a suspended device, or fails until it is
-// awake.  `power/runtime_status` belongs to the driver model, not to the driver:
+// awake. `power/runtime_status` belongs to the driver model, not to the driver:
 // `runtime_status_show()` formats a field and returns.
 
 /**

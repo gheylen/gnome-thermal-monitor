@@ -116,7 +116,7 @@ export default class ThermalThrottleMonitorPreferences extends ExtensionPreferen
 
     /**
      * Keep the warm temperature at or below the hot one by moving whichever row
-     * the user did not touch.  Each condition is false once the other has moved,
+     * the user did not touch. Each condition is false once the other has moved,
      * which is what stops the two from bouncing off each other.
      *
      * @param {Adw.SpinRow} warm

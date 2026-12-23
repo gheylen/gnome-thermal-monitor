@@ -53,7 +53,7 @@ function swapStyleClass(actor, from, to) {
 /**
  * One component's popup row: title, reading and state on a line, detail below.
  *
- * Focusable but not activatable.  An insensitive item would be greyed out by the
+ * Focusable but not activatable. An insensitive item would be greyed out by the
  * theme and skipped by the keyboard, which is how a screen reader moves through
  * a menu.
  */
@@ -235,7 +235,7 @@ class ThermalIndicator extends PanelMenu.Button {
 
     // ── Polling ────────────────────────────────────────────────────────────
 
-    /** (Re)start the poll timer at the configured interval.  Does not poll. */
+    /** (Re)start the poll timer at the configured interval. Does not poll. */
     _armPollTimer() {
         const intervalSeconds = this._settings.get_int('poll-interval');
         if (this._pollTimer !== null) GLib.source_remove(this._pollTimer);

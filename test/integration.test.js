@@ -298,7 +298,7 @@ test('a poll reads no more than it needs, and nothing of a sleeping GPU', async 
 
     read.length = 0;
     await poll(monitor, THRESHOLDS);
-    assert.ok(read.length <= 47, `${read.length} files: is each one worth it on battery?`);
+    assert.ok(read.length <= 46, `${read.length} files: is each one worth it on battery?`);
     assert.equal(new Set(read.filter(path => !path.endsWith('/runtime_status'))).size,
         read.filter(path => !path.endsWith('/runtime_status')).length, 'and none of them twice');
 

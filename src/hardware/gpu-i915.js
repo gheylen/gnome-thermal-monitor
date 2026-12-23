@@ -7,21 +7,17 @@
 // `intel_gt_sysfs.c:gt_get_parent_obj()` returns
 // `&gt->i915->drm.primary->kdev->kobj`, i.e. /sys/class/drm/cardN/. That is the
 // difference from xe, which attaches `tile%d` straight to the PCI device
-// (`xe_tile_sysfs.c`). Building i915's paths the way xe's are built finds
-// nothing at all, on any machine.
+// (`xe_tile_sysfs.c`).
 //
 // Two layouts, and they differ in more than their location:
 //
-//   Per-GT   /sys/class/drm/cardN/gt/gtM/rps_{act,cur,max,RP0}_freq_mhz
+//   Per-GT   /sys/class/drm/cardN/gt/gtM/rps_{act,max,RP0}_freq_mhz
 //            plus throttle_reason_{status,prochot,thermal,…} on Gen11+.
 //            `intel_gt_sysfs_pm.c` builds these with `__ATTR(rps_##_name, …)`
 //            and registers the reason files only for a real GT object.
-//   Legacy   /sys/class/drm/cardN/gt_{act,cur,max,RP0}_freq_mhz
+//   Legacy   /sys/class/drm/cardN/gt_{act,max,RP0}_freq_mhz
 //            The same values under the device itself, from
 //            `__ATTR(gt_##_name, …)`. No throttle reasons.
-//
-// Note the capitalised RP0 in both spellings, and `rps_` rather than a bare
-// name in the per-GT one.
 
 import {assessGpu} from '../domain/gpu.js';
 import {firstThrottleReason} from './gpu-reasons.js';
@@ -34,7 +30,7 @@ const DRIVER = 'i915';
  * capitalised in both.
  *
  * @param {{freqDir: string, perGt: boolean}} gt
- * @param {'act'|'cur'|'max'|'RP0'} name
+ * @param {'act'|'max'|'RP0'} name
  * @returns {string}
  */
 const frequencyPath = ({freqDir, perGt}, name) =>
@@ -72,7 +68,7 @@ async function findGts(sysfs) {
  * Read one GT without waking a suspended GPU. From `intel_rps.c`:
  *
  * `act_freq_mhz` uses `with_intel_runtime_pm_if_in_use`: 0 when suspended, and no
- * resume. `cur`, `max` and `RP0` are software fields, or `_if_in_use` again.
+ * resume. `max` and `RP0` are software fields, or `_if_in_use` again.
  * `throttle_*` goes through `rps_read_mmio()`, which does resume.
  *
  * So `act` is read first, and the reasons only when it is not 0. xe has no such

@@ -178,8 +178,10 @@ decision can be interrupted halfway. `extension.js` runs one poll at a time, and
 its `Gio.Cancellable` before it touches a widget, because a lock screen can disable
 the extension during a read. The gain is that a slow file holds up nobody. The price is
 processor time: on a Core Ultra 7 268V a poll takes about 12 ms of it instead of 3. It
-has a lower priority than drawing, so that a frame waits for part of a poll at most: 4 ms
-instead of 8, the median of 100 polls on a busy machine.
+has a lower priority than drawing, which halves how long a frame waits for it: a median
+of 4 ms instead of 8, over 100 polls on a busy machine. A shell that draws without pause
+does not starve it: with 24 of every 25 ms spent on drawing, the slowest of 12 polls took
+0.7 s.
 
 ## Quality requirements
 

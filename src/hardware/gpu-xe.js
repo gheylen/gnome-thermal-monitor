@@ -101,7 +101,7 @@ async function read(sysfs, {devicePath, freqDir, idlePath, throttleDir}) {
     const reason = async name => status === 0 ? null : throttleAttribute(`reason_${name}`);
 
     const [maxMhz, rp0Mhz, slowedBy] = await Promise.all([
-        frequency('max'), frequency('rp0'), firstThrottleReason(reason),
+        idle ? null : frequency('max'), frequency('rp0'), firstThrottleReason(reason),
     ]);
 
     return {

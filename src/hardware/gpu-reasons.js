@@ -11,7 +11,7 @@
 // `vr_tdc`, `pl1`, `pl2`, `pl4`, `psys_*` and `iccmax` are left out: they are
 // current and power limits, which a GPU meets in normal use.
 //
-// Each flag is its own register read, so the set is not a coherent snapshot.  At
+// Each flag is its own register read, so the set is not a coherent snapshot. At
 // worst a limit that clears during a poll is named one poll late or missed.
 
 /**

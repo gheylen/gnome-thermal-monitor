@@ -1242,5 +1242,11 @@
     "to": "const PRIORITY = GLib.PRIORITY_DEFAULT;",
     "describes": "Gio: a poll holds up drawing",
     "suite": "gjs"
+  },
+  {
+    "file": "src/hardware/gpu-xe.js",
+    "from": "idle ? null : frequency('max')",
+    "to": "frequency('max')",
+    "describes": "Xe: a parked GT is asked for a limit nobody shows"
   }
 ]

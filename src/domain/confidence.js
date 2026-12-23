@@ -35,7 +35,7 @@ export const Confidence = Object.freeze({
 });
 
 /**
- * Worst first.  UNKNOWN ranks above IDLE deliberately: "we cannot tell" is a
+ * Worst first. UNKNOWN ranks above IDLE deliberately: "we cannot tell" is a
  * worse thing to report than "it is confirmed asleep".
  *
  * @type {readonly Level[]}

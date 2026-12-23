@@ -20,13 +20,10 @@ Gio._promisify(Gio.FileEnumerator.prototype, 'close_async');
 
 const BATCH = 100;
 
-/** No sysfs attribute is longer than a page. */
+/** Every attribute read here is at most a page long. */
 const MAX_BYTES = 4096;
 
-/**
- * Below drawing (`CLUTTER_PRIORITY_REDRAW`), so that a frame waits for the answer of one
- * file and not for a whole poll.
- */
+/** Below drawing (`CLUTTER_PRIORITY_REDRAW`), so that a frame need not wait for a poll. */
 const PRIORITY = GLib.PRIORITY_DEFAULT_IDLE;
 
 /**
