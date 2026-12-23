@@ -57,7 +57,7 @@ Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) before making a structural
 change. The short version: the rules (`src/domain/`) and the wording
 (`src/presentation.js`) are pure and run under plain Node; the hardware adapters
 (`src/hardware/`) receive a Sysfs port rather than reaching the kernel
-themselves; only `src/sysfs/gio.js` touches `gi://`.
+themselves; under `src/`, only `src/sysfs/gio.js` touches `gi://`.
 
 That layering is enforced by `no-restricted-imports` rules in
 `eslint.config.js`, so a violation fails `make lint` rather than review.

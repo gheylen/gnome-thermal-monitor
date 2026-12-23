@@ -77,7 +77,7 @@ against the working tree rather than the artifact.
 |---|---|
 | `src/domain/confidence.js` | The confidence vocabulary, its severity order, and what counts as nominal or as throttling. |
 | `src/domain/thresholds.js` | The warning/critical pair as a value object: ordered at construction, and the only place a temperature is compared against them. |
-| `src/domain/cpu.js`, `gpu.js`, `gpu-temperature.js`, `npu.js` | One `assess(reading, previous, context) → Verdict` per hardware class. Pure functions over plain data. Two GPU rules, because a driver that publishes reason registers and one that publishes only temperatures are answering different questions. |
+| `src/domain/cpu.js`, `gpu.js`, `gpu-temperature.js`, `npu.js` | One `assess(reading, previous, context) → Verdict` per hardware class. Pure functions over plain data. Two GPU rules, because a driver that publishes reason registers and one that publishes temperatures and trip points are answering different questions. |
 | `src/domain/temperature.js` | Headroom below a trip point, per channel, each against its own, and the verdict that follows from it: the worse of what the hardware says and what the user asked to be told, worded so it names which of the two spoke. The one thermal judgement that belongs to no particular silicon, so the CPU and AMD GPU rules share it rather than each keeping a copy. |
 | `src/domain/monitor.js` | The `Monitor` aggregate. Reads every component, shares the CPU package temperature between rules, picks the worst level, holds the throttle linger, and detects the notification edge. Produces one `Snapshot`. |
 | `src/domain/notifications.js` | Which poll deserves a notification: one per stretch of throttling, and at most one per interval. |
@@ -94,11 +94,12 @@ against the working tree rather than the artifact.
 
 ## A poll, end to end
 
-1. `extension.js`'s timer fires and builds a `Thresholds` from the two GSettings
-   integers, or takes `NO_THRESHOLDS` while custom temperatures are off.
+1. `extension.js`'s timer fires.
 2. `Monitor.read()` calls `read()` on every component at once. Each one reaches
    sysfs through the injected port, off the shell's thread; a failure is caught and
-   isolated to that component. `Monitor.update()` does the rest, synchronously.
+   isolated to that component. Then `extension.js` builds a `Thresholds` from the two
+   GSettings integers, or takes `NO_THRESHOLDS` while custom temperatures are off, and
+   `Monitor.update()` does the rest, synchronously.
 3. Any component offering a `temperatureC` projection contributes the CPU
    package temperature. The first non-null wins; it becomes
    `context.packageTempC`, together with that same component's
@@ -114,8 +115,8 @@ against the working tree rather than the artifact.
 
 A settings change does **not** repeat that walk. `Monitor.reassess()` re-answers
 the last poll's readings against the new thresholds and touches none of the
-poll's state: not the delta window, not the notification edge. It never opens or
-extends the linger, though it closes one that has expired.
+poll's state: not the delta window, not the notification edge. It never opens the
+linger, though it closes one that has expired, and follows a change of its length.
 A spin button writes on every step, and polling for each would read all of sysfs
 inside the compositor and chop the throttle-delta window into slivers a burst
 could hide between. Changing the poll interval re-arms the timer and does not

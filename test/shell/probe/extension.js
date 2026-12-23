@@ -13,6 +13,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+import System from 'system';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
@@ -95,7 +96,7 @@ function snapshotOf(state, over = {}) {
                     ? {id: 'gpu', title: 'GPU — Render', level, summary: 'Throttled',
                         detail: '1350 / 2000 MHz — slowed down by voltage regulator heat'}
                     : {id: 'gpu', title: 'GPU — Render', level: 'low', summary: 'Below maximum',
-                        detail: '1350 / 2000 MHz — P-state or power limit'},
+                        detail: '1350 / 2000 MHz — P-state, power or current limit'},
             {id: 'media', title: 'GPU — Media/Codec', level: 'idle', summary: 'Idle',
                 detail: '0 / 1200 MHz'},
             {id: 'npu', title: 'NPU', level: 'low', summary: 'Active',
@@ -186,6 +187,21 @@ async function run() {
     check('and its place on the screen', tray._banner && tray._notification?.body.includes('5 of 8 cores'),
         tray._notification?.body ?? 'no banner');
     await shoot('notification', [(global.stage.width - 600) / 2, 0, 600, 200]);
+    ourSources()[0]?.notifications[0]?.destroy();
+    await until(() => !tray._banner);
+
+    const banners = new Gio.Settings({schema_id: 'org.gnome.desktop.notifications'});
+    banners.set_boolean('show-banners', false);
+    button()._notify(snapshotOf('confirmed'));
+    await sleep(300);
+    check('Do Not Disturb keeps it off the screen', !tray._banner);
+    const missed = ourSources()[0]?.notifications[0]?.datetime;
+    banners.reset('show-banners');
+    button()._notify(snapshotOf('confirmed'));
+    check('and not the next one, with the same words',
+        await until(() => tray._banner && tray._notification?.source === ourSources()[0], 2000));
+    check('which has a time of its own',
+        ourSources()[0]?.notifications[0]?.datetime.difference(missed) > 0);
     ourSources()[0]?.notifications[0]?.destroy();
     await until(() => !tray._banner);
     tray.bannerBlocked = true;
@@ -358,6 +374,18 @@ async function run() {
     settings.reset('poll-interval');
     Main.extensionManager.enableExtension(UUID);
     check('it can be enabled again', await until(() => button()?._label.text));
+
+    // The shell keeps a destroyed panel button in memory, so the button has to let go.
+    const kept = new Set(['_monitor', '_rows']);
+    const memory = new FinalizationRegistry(name => kept.delete(name));
+    for (const name of kept) memory.register(button()[name], name);
+    Main.extensionManager.disableExtension(UUID);
+    check('disabling frees the monitor and its rows', await until(() => {
+        System.gc();
+        return kept.size === 0;
+    }), [...kept].join(', '));
+    Main.extensionManager.enableExtension(UUID);
+    await until(() => button()?._label.text);
 
     // The hardware is read asynchronously, so a lock screen can come at any moment.
     const slots = () => Main.panel._rightBox.get_children().length;

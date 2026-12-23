@@ -35,7 +35,7 @@ for the details of each component.
 
 | Component | Driver | Can report *Throttled* | |
 |---|---|---|---|
-| Intel CPU | `coretemp`, `thermal_throttle` | Yes, per core and package | |
+| Intel CPU | `coretemp`, `thermal_throttle` | Yes, per core and package, unless the firmware handles the thermal interrupt | |
 | Intel GPU | `xe` | Yes, when the driver says that heat, or a signal from outside the chip, slowed it down | Tried, but not yet seen throttling |
 | Intel GPU | `i915` | The same, on Gen 11 and later | Experimental |
 | Intel NPU | `intel_vpu`, Linux 6.15 or later | No, the hardware does not publish it | |
@@ -86,9 +86,11 @@ Choose **Settings** in the popup, or use the Extensions app.
 | Update Interval | 10 s | Time between hardware checks |
 
 You should not need to change anything: warnings follow the throttle point of your
-own hardware. **Reset** restores the defaults and can be undone. An AMD Zen CPU
-publishes no throttle point, so a typical one is assumed: *Warm* from 88 °C and *Hot*
-from 94 °C.
+own hardware. **Reset** restores the defaults and can be undone. An AMD Zen CPU, or an
+Intel CPU without `coretemp` loaded, publishes no throttle point, so a typical one is
+assumed: *Warm* from 88 °C and *Hot* from 94 °C. Custom Temperatures replace these two.
+
+While the screen is locked nothing is checked, and earlier notifications are removed.
 
 ## Troubleshooting
 
@@ -101,9 +103,9 @@ gjs -m test/gjs/smoke.gjs.js
 
 | Problem | Try |
 |---|---|
-| CPU shows no data | `sudo modprobe coretemp` (Intel) or `sudo modprobe k10temp` (AMD) |
+| CPU shows no data | `sudo modprobe coretemp` (Intel) or `sudo modprobe k10temp` (AMD), then lock and unlock the screen |
 | No GPU section | `lspci -k` should list `xe`, `i915` or `amdgpu` as the driver in use |
-| No NPU section | Needs Linux 6.15 or later, then `sudo modprobe intel_vpu` |
+| No NPU section | Needs Linux 6.15 or later, then `sudo modprobe intel_vpu`, and lock and unlock the screen |
 | Anything else | `journalctl -b /usr/bin/gnome-shell \| grep ThermalThrottleMonitor` |
 
 Still wrong? [Open an issue](https://github.com/gheylen/gnome-thermal-monitor/issues/new/choose)

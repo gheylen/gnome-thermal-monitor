@@ -34,7 +34,7 @@ body:
       description: |
         If you're requesting hardware support, the contents of the relevant
         sysfs directory help enormously. For example:
-        ls -R /sys/class/hwmon/ ; ls -R /sys/bus/pci/devices/*/
+        grep -rs . /sys/class/hwmon/hwmon*/ ; lspci -k
       render: shell
     validations:
       required: false

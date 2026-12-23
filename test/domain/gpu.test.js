@@ -163,7 +163,7 @@ test('uncapped but well below RP0 → LOW, cause unclaimed', () => {
     const verdict = assessGpu(gpu({currentMhz: 1000, throttled: 1}), null, cool);
     assert.equal(verdict.level, Confidence.LOW);
     assert.equal(verdict.summary, 'Below maximum');
-    assert.match(verdict.detail, /P-state or power limit$/);
+    assert.match(verdict.detail, /P-state, power or current limit$/);
     assert.match(assessGpu(gpu({currentMhz: 1000, throttled: 0}), null, cool).detail, /no limit active$/,
         'status covers every limit, power included');
     assert.match(assessGpu(gpu({currentMhz: 1000, throttled: null}), null, cool).detail,

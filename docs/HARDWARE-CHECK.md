@@ -20,8 +20,9 @@ what you know is in the machine:
 - **The CPU line names a plausible throttle point**, such as `18°C below the
   throttle point (100°C)`. The number in brackets is TjMax, less any
   offset that the maker set.
-- **An Intel GPU shows two plausible clocks**, such as `1900 / 2050 MHz`. A `?`
-  means a path did not resolve.
+- **An Intel GPU shows two plausible clocks**, such as `1900 / 2050 MHz`, or
+  `0 / 2050 MHz` when idle. A suspended one shows none. A `?` means a path did not
+  resolve.
 - **An AMD GPU shows a temperature**, with its channel named `edge`, `junction` or
   `mem`. This has never run on the hardware, so read it with suspicion. Under a load that
   makes the GPU slow down, `Thermal limit:` should name what holds it back, and should be

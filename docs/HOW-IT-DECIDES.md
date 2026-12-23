@@ -19,6 +19,10 @@ Both the count and the time are needed. The count alone misses an episode that s
 before the last check and has just ended. The time alone stays still during a
 long episode and moves only once it is over.
 
+Where the firmware handles that interrupt, Linux makes no counters
+(`intel_init_thermal()`). The popup then says "this system does not report CPU
+throttling", and the CPU stops at *Hot*.
+
 These are counters, not a "throttling now" flag, so the popup says "since the
 last check". The time is the sum of every episode that ended in that interval.
 An episode that began earlier brings its whole length with it, so the time can be
@@ -93,8 +97,8 @@ throttle point, the popup mentions that.
 ## AMD
 
 `amdgpu` publishes a critical point for each sensor of a discrete GPU, and those are
-judged like the CPU's headroom above. Most integrated ones publish none, so only
-custom temperatures can warn about it. On a card older than Vega that point is where it
+judged like the CPU's headroom above. Most integrated ones publish none, so their
+temperature is judged only by custom temperatures. On a card older than Vega that point is where it
 shuts down, so the popup calls it the critical point and not the throttle point.
 `k10temp` publishes one only on CPUs older than
 Zen; on Zen there is no throttle point to measure against, so the CPU

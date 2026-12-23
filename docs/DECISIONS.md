@@ -121,7 +121,7 @@ the preferences agree on 1–60 s; the schema is the enforcing authority.
 ## `hide-when-nominal` also hides on UNKNOWN
 A machine with no readable sensors has nothing to report, so the setting hides
 the indicator rather than showing a permanent `?°C`. The trade-off is that a
-misconfiguration (an unloaded `coretemp`, say) looks the same as a healthy
+misconfiguration (an unloaded `k10temp`, say) looks the same as a healthy
 machine. The startup warning in the journal is the intended way to notice that;
 `CATEGORY_WARNINGS` in `src/hardware/index.js` fires once per missing category.
 

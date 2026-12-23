@@ -1,6 +1,6 @@
 UUID    := thermal-throttle-monitor@gheylen.github.io
 ZIP     := dist/$(UUID).shell-extension.zip
-EXT_DIR := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
+EXT_DIR := $(or $(XDG_DATA_HOME),$(HOME)/.local/share)/gnome-shell/extensions/$(UUID)
 
 # Everything the extension needs at runtime.  `make pack` verifies the result
 # with tools/check-package.mjs, which fails if a module the entry points import

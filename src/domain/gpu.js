@@ -58,7 +58,7 @@ function guard(reading) {
 const reasonBelowMaximum = throttled =>
     throttled === null ? 'this GPU does not report why'
         : throttled === 0 ? 'no limit active'
-            : 'P-state or power limit';
+            : 'P-state, power or current limit';
 
 /**
  * The frequency-shape tier. Takes no context: a warm CPU must not turn a software

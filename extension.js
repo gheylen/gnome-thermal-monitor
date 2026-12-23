@@ -184,6 +184,10 @@ class ThermalIndicator extends PanelMenu.Button {
             GLib.source_remove(this._lingerTimer);
             this._lingerTimer = null;
         }
+        // GNOME 51 keeps a destroyed panel button in memory, even an empty one. It must not
+        // keep these with it: the screen lock destroys one every time.
+        this._monitor = null;
+        this._rows = null;
     }
 
     /**
@@ -350,8 +354,14 @@ class ThermalIndicator extends PanelMenu.Button {
         // the message list, until it is dismissed or the screen locks. An earlier one is
         // updated, as the shell does for an application that replaces its own.
         const [earlier] = source.notifications;
-        if (earlier) earlier.set({title, body, acknowledged: false});
-        else source.addNotification(new MessageTray.Notification({source, title, body}));
+        if (earlier) {
+            // Only a change to false asks for a banner, and one missed during Do Not Disturb
+            // is still false. The same text again would keep the old time.
+            earlier.acknowledged = true;
+            earlier.set({title, body, datetime: GLib.DateTime.new_now_local(), acknowledged: false});
+        } else {
+            source.addNotification(new MessageTray.Notification({source, title, body}));
+        }
     }
 
     /**
