@@ -199,5 +199,70 @@ test('a suspended card is found, shown as idle and not woken', async () => {
     const [component] = await driver.discover(sysfs);
     const verdict = component.assess(await component.read(), null, context);
     assert.equal(verdict.level, Confidence.IDLE);
-    assert.deepEqual(reads.filter(path => /_(input|crit)$/.test(path)), []);
+    assert.deepEqual(reads.filter(path => /_(input|crit)$|gpu_metrics$/.test(path)), []);
+});
+
+// ── gpu_metrics ────────────────────────────────────────────────────────────
+
+/** Bits of `indep_throttle_status`, from `amdgpu_smu.h`. */
+const BIT = {PPT0: 0, EDC_GFX: 22, TEMP_GPU: 32, TEMP_CORE: 33, TEMP_MEM: 34, TEMP_EDGE: 35, TEMP_HOTSPOT: 36,
+    TEMP_SOC: 37, TEMP_VR_GFX: 38, TEMP_VR_MEM1: 41, TEMP_LIQUID0: 42, VRHOT1: 45, FIT: 57};
+
+/**
+ * A `gpu_metrics` table as the driver builds it: `smu_cmn_init_soft_gpu_metrics()`
+ * fills it with ones, and what the card supports is written over that. Sizes and
+ * offsets are `sizeof` and `offsetof` of the structs in `kgd_pp_interface.h`.
+ */
+function metrics(version, bits) {
+    const {size, at} = {
+        '1.3': {size: 120, at: 112}, '2.1': {size: 120, at: null}, '2.2': {size: 128, at: 120},
+        '2.3': {size: 152, at: 120}, '2.4': {size: 168, at: 120}, '3.0': {size: 264, at: null},
+    }[version];
+    const bytes = new Uint8Array(size).fill(0xff);
+    const table = new DataView(bytes.buffer);
+    const [format, content] = version.split('.').map(Number);
+    table.setUint16(0, size, true);
+    table.setUint8(2, format);
+    table.setUint8(3, content);
+    if (at !== null && bits !== null)
+        table.setBigUint64(at, bits.reduce((sum, bit) => sum | 1n << BigInt(bit), 0n), true);
+    return bytes;
+}
+
+const limitOf = async bytes => (await (await discoverOne(
+    {...card(), [`${HWMON}/device/gpu_metrics`]: bytes})).read()).thermalLimit;
+
+test('a thermal limit is read from every version that carries it', async () => {
+    for (const version of ['1.3', '2.2', '2.3', '2.4'])
+        assert.equal(await limitOf(metrics(version, [BIT.TEMP_MEM])), 'memory', version);
+});
+
+test('each thermal bit has a name', async () => {
+    for (const [bit, label] of [
+        [BIT.TEMP_GPU, 'GPU'], [BIT.TEMP_EDGE, 'GPU'], [BIT.TEMP_SOC, 'SoC'],
+        [BIT.TEMP_CORE, 'CPU cores'],
+        [BIT.TEMP_VR_GFX, 'voltage regulator'], [BIT.TEMP_VR_MEM1, 'voltage regulator'],
+        [BIT.VRHOT1, 'voltage regulator'], [BIT.TEMP_LIQUID0, 'liquid cooling'],
+    ]) assert.equal(await limitOf(metrics('1.3', [bit])), label, `bit ${bit}`);
+});
+
+test('a power or current limit is not heat', async () => {
+    assert.equal(await limitOf(metrics('1.3', [BIT.PPT0, BIT.EDC_GFX, BIT.FIT])), null);
+});
+
+// https://gitlab.freedesktop.org/drm/amd/-/issues/3251
+test('the hotspot bit is ignored, because RDNA3 sets it at idle', async () => {
+    assert.equal(await limitOf(metrics('1.3', [BIT.TEMP_HOTSPOT])), null);
+});
+
+test('a table without the field, or with it never written, names no limit', async () => {
+    for (const version of ['2.1', '3.0'])
+        assert.equal(await limitOf(metrics(version, null)), null, version);
+    assert.equal(await limitOf(metrics('2.2', null)), null, 'Cyan Skillfish leaves it all ones');
+});
+
+test('a short table is not read past its end', async () => {
+    const whole = metrics('1.3', [BIT.TEMP_MEM]);
+    for (const length of [0, 3, 4, 119])
+        assert.equal(await limitOf(whole.slice(0, length)), null, `${length} bytes`);
 });

@@ -263,6 +263,19 @@ async function run() {
     const gone = new Set();
     menu.connect('destroy', () => gone.add('menu'));
     container.connect('destroy', () => gone.add('container'));
+    // Everything that could still call this monitor afterwards: both timers and the
+    // settings signal.
+    const {_monitor: monitor} = button();
+    const calls = [];
+    for (const name of ['read', 'reassess']) {
+        const original = monitor[name];
+        monitor[name] = (...args) => {
+            calls.push(name);
+            return original.apply(monitor, args);
+        };
+    }
+    settings.set_int('poll-interval', 1);
+    button()._scheduleLingerExpiry(GLib.get_monotonic_time() / 1000 + 1500);
     // Open, because that is how a screen lock can find it.
     menu.open();
     await sleep(400);
@@ -271,6 +284,12 @@ async function run() {
     check('and its open menu', gone.has('menu'));
     check('and its slot in the panel', gone.has('container'));
     check('and its notifications', ourSources().length === 0);
+    calls.length = 0;
+    settings.set_boolean('show-temperature', false);
+    await sleep(1800);
+    check('and its timers and settings signal', calls.length === 0, calls.join(', '));
+    settings.reset('show-temperature');
+    settings.reset('poll-interval');
     Main.extensionManager.enableExtension(UUID);
     check('it can be enabled again', await until(() => button()?._label.text));
 

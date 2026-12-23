@@ -10,7 +10,7 @@ import {test} from 'node:test';
 import {Confidence} from '../src/domain/confidence.js';
 import {
     STATES, STYLE_CLASSES, componentRow, isAlert, lingerNote, panelAccessibleName,
-    panelLabel, sectionTitle, stateFor, styleClassFor, throttleNotification, truncate,
+    panelLabel, stateFor, styleClassFor, throttleNotification,
 } from '../src/presentation.js';
 
 const ALL_LEVELS = Object.values(Confidence);
@@ -153,12 +153,6 @@ test('a summary that only repeats the state is dropped', () => {
     assert.equal(idle.spoken, 'CPU: Idle', 'and is not spoken twice either');
 });
 
-test('a component title is bounded wherever it is drawn', () => {
-    const long = row({title: `GPU — ${'z'.repeat(500)}`});
-    assert.equal([...long.title].length, 41);
-    assert.ok(long.spoken.startsWith(long.title));
-});
-
 // The panel holds red for a while after a burst. Without a word about it, the
 // popup would list nothing but calm components under a red indicator.
 test('a lingering panel explains itself, and nothing else does', () => {
@@ -171,40 +165,6 @@ test('a lingering panel explains itself, and nothing else does', () => {
         components: [component(Confidence.LOW), component(Confidence.CONFIRMED)]});
     assert.equal(lingerNote(live), '', 'a component that is throttling speaks for itself');
     assert.equal(lingerNote(snapshot({components: [component(Confidence.LOW)]})), '');
-});
-
-// Some section headings are built from kernel text — the xe adapter names a GT
-// after `gtidle/name` when it does not recognise the engine role — and a popup
-// menu item does not wrap.
-test('a section heading is passed through unchanged when it is a sane length', () => {
-    assert.equal(sectionTitle('GPU — Media/Codec'), 'GPU — Media/Codec');
-    assert.equal(sectionTitle('CPU'), 'CPU');
-});
-
-test('a section heading is trimmed of surrounding whitespace', () => {
-    assert.equal(sectionTitle('  NPU \n'), 'NPU');
-});
-
-test('a section heading collapses whitespace it cannot render', () => {
-    // A PopupMenuItem is one line. `readText` trims the ends of a kernel string
-    // but leaves anything inside it, and a newline there would render as a gap
-    // or a box — and would count against the length bound while being invisible.
-    assert.equal(sectionTitle('GPU\nMedia'), 'GPU Media');
-    assert.equal(sectionTitle('GPU\t \u00a0 Media'), 'GPU Media');
-    assert.equal([...sectionTitle(`GPU ${'z\n'.repeat(200)}`)].length, 41);
-});
-
-test('an absurdly long section heading is cut to a bounded length', () => {
-    // A character bound, not a pixel one — a popup menu item does not wrap, and
-    // this is as much as a pure function can promise about how wide it renders.
-    const heading = sectionTitle(`GPU — ${'z'.repeat(5000)}`);
-    assert.equal([...heading].length, 41, 'forty characters plus the ellipsis');
-    assert.match(heading, /…$/);
-});
-
-test('an empty or missing heading still names the section', () => {
-    for (const input of ['', '   ', null, undefined])
-        assert.equal(sectionTitle(input), 'Unknown component', `for ${String(input)}`);
 });
 
 // The README is where a user looks up what the panel just told them.
@@ -279,34 +239,6 @@ test('only a confirmed throttle fills the panel pill', () => {
 
 // ── Bounding kernel text ───────────────────────────────────────────────────
 //
-// `truncate` is what keeps a heading built from a sysfs string from stretching
-// a popup menu item off the screen. It counts code points rather than UTF-16
-// units, so a cut cannot land between the halves of a surrogate pair.
-
-test('text within the limit is returned unchanged, with no marker', () => {
-    assert.equal(truncate('power', 48), 'power');
-    assert.equal(truncate('', 48), '');
-    assert.equal(truncate('y'.repeat(48), 48), 'y'.repeat(48));
-});
-
-test('text over the limit is cut and marked', () => {
-    assert.equal(truncate('z'.repeat(60), 10), `${'z'.repeat(10)}…`);
-});
-
-test('the cut never splits a surrogate pair', () => {
-    // Slicing by UTF-16 unit would leave a lone high surrogate here, which
-    // renders as a replacement glyph.
-    const text = `${'a'.repeat(39)}😀${'b'.repeat(20)}`;
-    const cut = truncate(text, 40);
-    assert.ok(!/[\uD800-\uDBFF]$/.test(cut.slice(0, -1)), 'no lone high surrogate');
-    assert.equal(cut, `${'a'.repeat(39)}😀…`);
-});
-
-test('the limit counts characters, not UTF-16 units', () => {
-    assert.equal(truncate('😀'.repeat(10), 10), '😀'.repeat(10), 'ten characters, twenty units');
-    assert.equal(truncate('😀'.repeat(11), 10), `${'😀'.repeat(10)}…`);
-});
-
 test('the notification names the component that is throttling', () => {
     const {title, body} = throttleNotification({components: [
         {title: 'CPU', level: Confidence.LOW, summary: '70°C', detail: 'Nominal'},
@@ -332,17 +264,6 @@ test('only a confirmed component is named', () => {
         {title: 'CPU', level: Confidence.CONFIRMED, summary: '99°C', detail: '2 of 4 cores'},
     ]}).body;
     assert.equal(body, 'CPU: 2 of 4 cores');
-});
-
-// The heading can be built from a kernel string, and a notification body is not
-// where anyone wants to discover that.
-test('the component heading is bounded exactly as the popup heading is', () => {
-    const title = `GPU — ${'x'.repeat(80)}`;
-    const body = throttleNotification({components: [
-        {title, level: Confidence.CONFIRMED, summary: 'Throttled', detail: 'PROCHOT'},
-    ]}).body;
-    assert.equal(body, `${sectionTitle(title)}: PROCHOT`);
-    assert.ok(body.length < 60, `bounded, got ${body.length} characters`);
 });
 
 // The edge comes from the Monitor, not from this function. A snapshot that

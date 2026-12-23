@@ -26,7 +26,10 @@ const LEVELS = new Set(Object.values(Confidence));
 
 /** A sysfs in which every path exists, is bound to `driver`, and says `text`. */
 const hostile = (driver, text) => makeSysfs({
-    readText: async path => path.endsWith('/name') && path.includes('hwmon') ? driver : text,
+    readBytes: async path => {
+        const contents = path.endsWith('/name') && path.includes('hwmon') ? driver : text;
+        return contents === null ? null : new TextEncoder().encode(contents);
+    },
     list: async path => path.split('/').length > 9 ? [] : [
         'cpu0', 'cpu1', 'hwmon0', '0000:00:02.0', 'card0', 'tile0', 'gt0', 'gt1', 'freq0',
         'accel0', 'temp1_input', 'temp1_label', 'reason_thermal', 'reason_prochot',

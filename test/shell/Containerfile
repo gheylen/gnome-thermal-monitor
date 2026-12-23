@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 G Heylen
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# A GNOME Shell to test in; see matrix.sh.
+ARG FEDORA
+FROM registry.fedoraproject.org/fedora:${FEDORA}
+RUN dnf -y --setopt=install_weak_deps=False install \
+        adwaita-icon-theme dbus-daemon dejavu-sans-fonts glib2-devel gnome-extensions-app \
+        gnome-shell gsettings-desktop-schemas libadwaita make mesa-dri-drivers nodejs /usr/bin/npm \
+        xorg-x11-server-Xvfb \
+    && dnf clean all
+ENV LIBGL_ALWAYS_SOFTWARE=1 GSK_RENDERER=cairo GTK_A11Y=none
+WORKDIR /work

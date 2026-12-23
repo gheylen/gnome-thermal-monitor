@@ -11,11 +11,11 @@ import {makeSysfs} from '../../src/sysfs/port.js';
 
 /**
  * @param {object} tree
- * @param {Record<string, string>} [tree.files]   Absolute path → file contents.
+ * @param {Record<string, string|Uint8Array>} [tree.files]  Absolute path → contents.
  * @param {Record<string, string>} [tree.links]   Absolute path → symlink target.
  * @param {string[]} [tree.unreadable]            Paths that exist but fail to read.
- * @param {(path: string) => void} [tree.onRead]   Called for every `readText`,
- *   present or not, and so for every `readInt`, which is built on it. Not for
+ * @param {(path: string) => void} [tree.onRead]   Called for every read of a
+ *   file, present or not. Not for
  *   `list` or `driverOf`: those answer from the shape of the tree rather than
  *   from a file, and no claim in this suite is about them. Lets a test assert
  *   what an adapter did *not* touch — the only way to state a claim about reads
@@ -35,17 +35,19 @@ export function fakeSysfs({files = {}, links = {}, unreadable = [], onRead} = {}
     // the number is obviously being turned into the file's contents. A number
     // reaching this map directly has been through no such step.
     for (const [path, contents] of Object.entries(files))
-        if (typeof contents !== 'string')
+        if (typeof contents !== 'string' && !(contents instanceof Uint8Array))
             throw new TypeError(
-                `fake sysfs: ${path} holds a ${typeof contents}; file contents are strings`);
+                `fake sysfs: ${path} holds a ${typeof contents}; file contents are strings or bytes`);
 
     const blocked = new Set(unreadable);
     const paths = [...Object.keys(files), ...Object.keys(links)];
 
     // Asynchronous like the real port, so that a forgotten `await` fails here too.
-    const readText = async path => {
+    const readBytes = async path => {
         onRead?.(path);
-        return !blocked.has(path) && Object.hasOwn(files, path) ? files[path].trim() : null;
+        if (blocked.has(path) || !Object.hasOwn(files, path)) return null;
+        const contents = files[path];
+        return typeof contents === 'string' ? new TextEncoder().encode(contents) : contents;
     };
 
     const list = async path => {
@@ -63,7 +65,7 @@ export function fakeSysfs({files = {}, links = {}, unreadable = [], onRead} = {}
         return target ? target.split('/').pop() || null : null;
     };
 
-    return makeSysfs({readText, list, driverOf});
+    return makeSysfs({readBytes, list, driverOf});
 }
 
 /**

@@ -84,7 +84,7 @@ export default {
             read: () => read(sysfs, channels),
             assess: assessCpu,
             temperatureC: reading => reading?.packageTempC ?? null,
-            throttlePointC: reading => reading?.throttlePointC ?? null,
+            throttlePointC: reading => reading.throttlePointC,
         }];
     },
 };

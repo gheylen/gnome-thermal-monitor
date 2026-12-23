@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {setImmediate as everythingAnswered} from 'node:timers/promises';
 
 import {Confidence} from '../../src/domain/confidence.js';
 import {LINGER_MS, Monitor} from '../../src/domain/monitor.js';
@@ -144,6 +145,13 @@ test('the previous reading is the one from the poll before, not from this poll',
     await poll(monitor, THRESHOLDS);
     assert.deepEqual(cpu.seen.map(call => [call.previous, call.reading]),
         [[undefined, {n: 1}], [{n: 1}, {n: 2}], [{n: 2}, {n: 3}]]);
+});
+
+test('a missed reading does not hide what happened before the next one', async () => {
+    const cpu = stub('cpu', {readings: [{n: 1}, null, {n: 3}]});
+    const monitor = monitorOf([cpu.component]);
+    for (let i = 0; i < 3; i++) await poll(monitor, THRESHOLDS);
+    assert.deepEqual(cpu.seen.map(({previous}) => previous?.n), [undefined, 1, 1]);
 });
 
 test('every rule sees the same previous-poll window, even mid-pass', async () => {
@@ -322,6 +330,37 @@ test('a component that fails to read costs only itself', async () => {
     assert.deepEqual(snapshot.components.map(component => component.level),
         [Confidence.UNKNOWN, Confidence.UNKNOWN, Confidence.MEDIUM]);
     assert.deepEqual(errors, ['throws', 'rejects']);
+});
+
+test('a component that never answers costs only itself, and is not asked again', {timeout: 2000}, async () => {
+    let asked = 0;
+    let answer;
+    const hanging = {
+        id: 'hanging', title: 'Hanging',
+        read: () => { asked++; return new Promise(resolve => { answer = resolve; }); },
+        assess: reading => level(reading === null ? Confidence.UNKNOWN : Confidence.LOW),
+    };
+    const good = stub('good', {readings: [{n: 1}, {n: 2}, {n: 3}]});
+    const monitor = monitorOf([hanging, good.component]);
+    const levels = async () => {
+        const reading = monitor.read();
+        await everythingAnswered();
+        monitor.stopWaiting();
+        return monitor.update(await reading, THRESHOLDS).components.map(c => c.level);
+    };
+
+    assert.deepEqual(await levels(), [Confidence.UNKNOWN, Confidence.LOW]);
+    assert.deepEqual(await levels(), [Confidence.UNKNOWN, Confidence.LOW]);
+    assert.equal(asked, 1, 'each further read would tie up one more thread');
+    assert.deepEqual(good.seen.map(({reading}) => reading.n), [1, 2], 'the others carry on');
+
+    answer({});
+    assert.deepEqual(await levels(), [Confidence.LOW, Confidence.LOW], 'and it recovers');
+    const next = monitor.read();
+    await everythingAnswered();
+    assert.equal(asked, 2);
+    answer({});
+    await next;
 });
 
 test('a component that throws while assessing degrades to UNKNOWN', async () => {

@@ -76,8 +76,9 @@ maximum lowered by software, for example by a battery-saving tool, is shown as
 "Frequency limited" and stays *Nominal*.
 
 A suspended GPU, Intel or AMD, is shown as *Idle* and not woken to be read.
-An AMD GPU that is awake falls asleep after five seconds without a reading, so an
-update interval below that can keep it awake.
+One that is awake falls asleep after a time without use: five seconds on `amdgpu`, one
+second on `xe`. An update interval as short as that can keep it awake. The default of
+ten seconds does not.
 
 ## Intel NPU
 
@@ -95,8 +96,11 @@ Zen; on Zen there is no throttle point to measure against, so the CPU
 counts as *Warm* from 88 °C and *Hot* from 94 °C unless you set your own, and the
 popup says that this is an assumption.
 
-Neither driver publishes a throttle counter that can be read as text, so AMD
-hardware stops at *Hot*.
+A Radeon card, and some integrated GPUs, also say which limits are holding them back,
+in `gpu_metrics`. A thermal one is *Hot* and is named in the popup. It is not
+*Throttled*, because nobody has compared it with a card that throttles yet, and one of
+the flags is known to be wrong: RDNA3 cards set the hotspot one at idle, so that one is
+ignored. AMD processors publish no such thing, so AMD hardware stops at *Hot*.
 
 ## Tested on
 

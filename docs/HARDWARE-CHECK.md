@@ -22,7 +22,9 @@ what you know is in the machine:
 - **An Intel GPU shows two plausible clocks**, such as `1900 / 2050 MHz`. A `?`
   means a path did not resolve.
 - **An AMD GPU shows a temperature**, with its channel named `edge`, `junction` or
-  `mem`. This has never run on the hardware, so read it with suspicion.
+  `mem`. This has never run on the hardware, so read it with suspicion. Under a load that
+  makes the GPU slow down, `Thermal limit:` should name what holds it back, and should be
+  gone at idle.
 
 Then load the machine until it throttles, for example with
 `stress-ng --cpu $(nproc)`, and run it again. An Intel CPU should reach

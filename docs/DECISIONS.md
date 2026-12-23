@@ -5,8 +5,12 @@ one. Work still to do is in the
 [issues](https://github.com/gheylen/gnome-thermal-monitor/issues).
 
 ## No NVIDIA backend
-`nouveau` publishes no throttle reason, and the proprietary driver's is behind a
-library call or a subprocess, which this project does not do.
+NVIDIA's driver publishes no temperature and no throttle reason in sysfs, procfs or
+hwmon. They are behind its own library, or a program that uses it, and this extension
+runs no other programs. `nouveau` publishes a temperature on some older cards, and no
+throttle reason. A separate program could read the library and leave the result in a file
+for a backend here; [issue 37](https://github.com/gheylen/gnome-thermal-monitor/issues/37)
+has the design.
 
 ## The E-cores of one module throttle together
 On a Core Ultra 7 268V the four efficiency cores share a cluster, and their counters
@@ -50,20 +54,19 @@ The alternative design — rules emitting structured facts for a formatter in
 more machinery, and injection gets the same result while leaving each rule's
 sentence beside the reasoning that produced it.
 
-## The i915 sections are named after kobjects, the xe ones after engine roles
-`gpu-xe.js` resolves `gtidle/name` to `Render` or `Media/Codec`; i915 has no such
-attribute, so its sections read `GPU — gt0` and `GPU — gt1`. On a Meteor Lake
-i915 machine with a render GT and a standalone media GT, the user sees two
-sections distinguished only by a kernel index. The mapping is knowable in
-practice — gt0 is render, gt1 is media — but it is a convention, not something
-the driver states, and this project does not present a guess as a fact.
+## The i915 sections are named after kobjects, the xe ones after their engines
+`gpu-xe.js` names a GT after the engines xe lists for it: `Render` or `Media/Codec`.
+i915 lists them for the whole card and not per GT, so its sections read `GPU — gt0`
+and `GPU — gt1`. That gt0 renders and gt1 decodes is a convention, not something the
+driver states, and this project does not present a guess as a fact.
 
 ## Polling continues while the session is idle but unlocked
 The timer runs at the configured interval for as long as the extension is
 enabled, so an unattended-but-unlocked laptop keeps reading sysfs every few
 seconds for a panel nobody is looking at. The count scales with the machine:
 three attributes per logical CPU, three per temperature channel, and a
-handful per GPU engine. On a Core Ultra 7 268V that is 65 reads per poll.
+handful per GPU engine. On a Core Ultra 7 268V that is 65 files per poll, and
+`test/integration.test.js` fails when a described laptop needs more than it does now.
 
 Not while *locked*, though: `metadata.json` declares no `session-modes`, so GNOME Shell
 gives it the default `["user"]` and disables the extension when the session mode

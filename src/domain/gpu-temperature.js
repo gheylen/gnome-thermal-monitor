@@ -1,11 +1,10 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The rule for a GPU that publishes temperatures and trip points but no throttle
-// reasons: today, amdgpu. One that states its reasons is judged by
-// src/domain/gpu.js.
+// The rule for a GPU that publishes temperatures and trip points: today, amdgpu. One
+// that publishes a flag for each reason is judged by src/domain/gpu.js.
 
-import {Confidence} from './confidence.js';
+import {Confidence, worstOf} from './confidence.js';
 import {assessHeadroom, hottestSensor, tightestSensor} from './temperature.js';
 
 /**
@@ -14,11 +13,13 @@ import {assessHeadroom, hottestSensor, tightestSensor} from './temperature.js';
  * @property {import('./temperature.js').Sensor[]} sensors
  *   One per labelled hwmon channel — "edge", "junction", "mem".
  * @property {number|null} currentMhz  The gfx clock, where the driver says.
+ * @property {string|null} thermalLimit
+ *   The thermal limit that the card says is holding it back, or null.
  */
 
 /**
- * Assess a GPU from its temperatures alone, so never above HIGH. The clock is
- * shown and not judged: amdgpu publishes no maximum to compare it with.
+ * Never above HIGH. The clock is shown and not judged: amdgpu publishes no maximum to
+ * compare it with.
  *
  * @param {GpuTemperatureReading|null} reading
  * @param {GpuTemperatureReading|null|undefined} _previous  Unused.
@@ -44,6 +45,11 @@ export function assessGpuTemperature(reading, _previous, {thresholds}) {
 
     // The custom temperatures judge the channel shown in this row.
     const {level, clauses} = assessHeadroom(tightest, shown.tempC, thresholds);
+    const limit = reading.thermalLimit !== null ? `Thermal limit: ${reading.thermalLimit}` : null;
     const unjudged = tightest === null ? 'No throttle point published' : null;
-    return {level, summary, detail: [unjudged, ...clauses, clock].filter(Boolean).join(' — ')};
+    return {
+        level: limit !== null ? worstOf([level, Confidence.HIGH]) : level,
+        summary,
+        detail: [limit, unjudged, ...clauses, clock].filter(Boolean).join(' — '),
+    };
 }

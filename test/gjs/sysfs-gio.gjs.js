@@ -11,7 +11,7 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import {createSysfs} from '../../src/sysfs/gio.js';
 import {FILES, LINKS, contractCases} from '../helpers/port-contract.js';
-import {announce, check, deepEqual, equal, finish} from './harness.js';
+import {announce, check, deepEqual, finish} from './harness.js';
 
 announce('sysfs-gio');
 
@@ -51,13 +51,6 @@ for (const {name, run, expected} of contractCases(root)) {
 }
 
 // ── What only the real adapter can be asked ────────────────────────────────
-
-// An in-memory map of strings cannot hold a byte sequence that is not text.
-GLib.file_set_contents(`${root}/device/binary`, new Uint8Array([0x41, 0xff, 0x42]));
-// A lenient decoder substitutes U+FFFD and hands back a string that merely
-// looks like text; the port promises null, so the decoder is strict.
-equal('readText on a file that is not valid UTF-8 returns null',
-    await gioSysfs.readText(`${root}/device/binary`), null);
 
 // A real sysfs attribute reports size 0 but yields contents when read; /proc has
 // the same shape, so it stands in for one here.

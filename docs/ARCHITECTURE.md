@@ -176,25 +176,27 @@ for the hardware, and the shell draws every frame on the thread that would wait 
 it. So `Monitor.read()` is a promise and `Monitor.update()` a plain function: no
 decision can be interrupted halfway. `extension.js` runs one poll at a time, and asks
 its `Gio.Cancellable` before it touches a widget, because a lock screen can disable
-the extension during a read. This costs more processor time than reading in one go,
-about 15 ms per poll instead of 2 on a Core Ultra 7 268V, in slices too short to
-drop a frame.
+the extension during a read. The gain is that a slow file holds up nobody. The price is
+processor time: on a Core Ultra 7 268V a poll takes about 11 ms of it instead of 2, in
+stretches of about 3 ms and at most 9 in 900 polls.
 
 ## Quality requirements
 
-What a change has to preserve, and what fails when it does not.
+Each has a measure, and a check that fails when the measure is missed.
 
-| Quality | Requirement | Held by |
-|---|---|---|
-| Correct | *Throttled* only when the hardware reported it | `test/domain/`, and `make mutate`, which plants defects that the suite must catch |
-| Responsive | The shell never waits for a sensor | `src/sysfs/gio.js` has no synchronous read; `test/gjs/` cancels reads in flight |
-| Robust | No file content, missing file or failing backend stops the others | `test/backends.test.js`, against hostile contents for every backend |
-| Clean | Disabling at any moment leaves no widget, timer, signal or notification | `make test-shell`, which also disables during a read |
-| Frugal | A sleeping GPU stays asleep, and one poll runs at a time | `test/hardware/`, which lists every file that was read; `make test-shell` |
-| Accessible | Every row is reached by keyboard and announced; large text and right-to-left fit | `make test-shell` |
-| Compatible | GNOME 46 to 51 | ESLint refuses newer built-ins; `make test-shell` on each version before a release |
-| Private | No root, no subprocess, no network, nothing stored but settings | ESLint and `make pack` |
-| Extensible | A new backend is a rule, an adapter and one line | `test/backends.test.js` runs the example in `CONTRIBUTING.md` |
+| Quality | Situation | Required | Checked by |
+|---|---|---|---|
+| Correctness | A sensor is hot but nothing throttled | Never *Throttled*: only a hardware report gives that | `make test`, with every line and branch of `src/` covered; `make mutate`, where every planted defect must be caught |
+| Responsiveness | A driver takes long to answer | The shell's thread never waits for a file | `make lint` refuses a synchronous read |
+| Fault tolerance | A backend fails, or a file is missing or holds nonsense | Only that component shows *No data* | `test/backends.test.js`, for every backend |
+| Freshness | A driver stops answering | *No data* within two update intervals, never the old value; one read left waiting, not one per poll | `test/domain/monitor.test.js` |
+| Clean exit | The extension is disabled, also during a read | No widget, timer, signal or notification left | `make test-shell` |
+| Efficiency | A poll | No sensor read twice, no more files than now, no two polls at once | `test/integration.test.js`, `make test-shell` |
+| Power | The GPU is asleep | It stays asleep, at start-up too | `test/hardware/` |
+| Accessibility | Keyboard, screen reader, large text, right-to-left, light or dark | Every row reachable and spoken as a sentence; contrast at least 4.5:1; no state shown by colour alone | `make test-shell`, `test/presentation.test.js` |
+| Compatibility | Any GNOME version in `metadata.json` | Every shell and preferences check passes | `make test-matrix` |
+| Security | Any | No root, no subprocess, no network, no dependency shipped | `make lint`, `make pack` |
+| Extensibility | A new backend | A rule, an adapter and one line in the registry | `test/backends.test.js` runs the example in `CONTRIBUTING.md` |
 
 ## Adding hardware support
 

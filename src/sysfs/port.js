@@ -6,17 +6,34 @@
 
 /**
  * @typedef {object} SysfsPrimitives  The three operations an adapter must supply.
- * @property {(path: string) => Promise<string|null>} readText
- *   Whole-file contents, trimmed.  `null` if absent, unreadable, or not UTF-8.
+ * @property {(path: string) => Promise<Uint8Array|null>} readBytes
+ *   Whole-file contents.  `null` if absent or unreadable.
  * @property {(path: string) => Promise<string[]>} list
  *   Entry names directly under `path`.  `[]` if absent or unreadable.
  * @property {(path: string) => Promise<string|null>} driverOf
  *   Basename of the `driver` symlink under a device directory, or `null`.
  *
- * @typedef {SysfsPrimitives & {readInt: (path: string) => Promise<number|null>}} Sysfs
- *   The port as adapters see it.  `list` is additionally guaranteed to be
- *   sorted in natural order (`cpu2` before `cpu10`).
+ * @typedef {SysfsPrimitives & {readText: (path: string) => Promise<string|null>,
+ *           readInt: (path: string) => Promise<number|null>}} Sysfs
+ *   The port as adapters see it. `readText` is trimmed, and `null` for bytes that are
+ *   not UTF-8. `list` is in natural order (`cpu2` before `cpu10`).
  */
+
+// Strict: a lenient decoder would turn bytes that are not text into a string.
+const decoder = new TextDecoder('utf-8', {fatal: true});
+
+/**
+ * @param {Uint8Array|null} bytes
+ * @returns {string|null}
+ */
+function textOf(bytes) {
+    if (bytes === null) return null;
+    try {
+        return decoder.decode(bytes).trim();
+    } catch {
+        return null;
+    }
+}
 
 /**
  * Parse a sysfs integer. Strict: anything but a bare decimal number is missing
@@ -65,8 +82,10 @@ export function naturalCompare(a, b) {
  * @param {SysfsPrimitives} primitives
  * @returns {Sysfs}
  */
-export function makeSysfs({readText, list, driverOf}) {
+export function makeSysfs({readBytes, list, driverOf}) {
+    const readText = async path => textOf(await readBytes(path));
     return Object.freeze({
+        readBytes,
         readText,
         driverOf,
         list: async path => [...await list(path)].sort(naturalCompare),

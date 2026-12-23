@@ -1,11 +1,8 @@
 // SPDX-FileCopyrightText: 2026 G Heylen
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The rule for a GPU that publishes temperatures and no reason registers.
-//
-// Its whole shape is the ceiling: `src/domain/gpu.js` reaches CONFIRMED because
-// an Intel driver register asserts PROCHOT, and nothing amdgpu publishes as text
-// is that. HIGH is the honest maximum, and these cases exist to keep it there.
+// The rule for a GPU that publishes temperatures: amdgpu. Its limits have not been
+// compared with a card that throttles, so HIGH is the honest maximum.
 
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -21,7 +18,8 @@ const context = {packageTempC: null, packageThrottlePointC: null,
 
 const sensor = (label, tempC, throttlePointC = 100) =>
     ({label, tempC, throttlePointC, targetC: null});
-const reading = (sensors, currentMhz = 1800) => ({sensors, currentMhz});
+const reading = (sensors, currentMhz = 1800, thermalLimit = null) =>
+    ({sensors, currentMhz, thermalLimit});
 
 test('no reading at all is UNKNOWN, never "all clear"', () => {
     const verdict = assessGpuTemperature(null, null, quiet);
@@ -43,9 +41,18 @@ test('the summary is this GPU\'s own reading, because the panel shows the CPU\'s
 test('CONFIRMED is structurally unreachable', () => {
     // Every input the rule accepts, at its worst.
     for (const tempC of [100, 130, 999]) {
-        const verdict = assessGpuTemperature(reading([sensor('edge', tempC)]), null, context);
+        const verdict = assessGpuTemperature(
+            reading([sensor('edge', tempC)], 1800, 'memory'), null, context);
         assert.equal(verdict.level, Confidence.HIGH, `at ${tempC}°C`);
     }
+});
+
+test('a thermal limit in force is Hot and named, however cool the sensors are', () => {
+    assert.deepEqual(
+        assessGpuTemperature(reading([sensor('edge', 61)], 1800, 'memory'), null, quiet),
+        {level: Confidence.HIGH, summary: '61°C',
+            detail: 'Thermal limit: memory — edge at 61°C, 39°C below its throttle point (100°C) — '
+                + '1800 MHz'});
 });
 
 test('the clock is reported and never judged', () => {

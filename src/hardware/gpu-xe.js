@@ -3,8 +3,8 @@
 
 // Intel Arc / Xe GPU adapter (xe kernel driver).
 //
-// One component per GT (graphics tile).  Lunar Lake and Meteor Lake expose two:
-// a render engine (`gt0-rc`) and a media/codec engine (`gt1-mc`).
+// One component per GT. Lunar Lake and Meteor Lake have two: one renders, the other
+// encodes and decodes video.
 
 import {assessGpu} from '../domain/gpu.js';
 import {firstThermalReason} from './gpu-reasons.js';
@@ -14,18 +14,19 @@ const PCI_ROOT = '/sys/bus/pci/devices';
 const DRIVER = 'xe';
 
 /**
- * `gtidle/name` is the engine role, e.g. `gt0-rc` (render/compute) or
- * `gt1-mc` (media/codec).  Fall back to the directory name if it is absent.
+ * What this GT does, from the engines it has. `gtidle/name` says it too, but reading
+ * that resumes a suspended GPU, and listing a directory does not.
  *
- * @param {string|null} roleName
- * @param {string} gt
- * @returns {string}
+ * @param {import('../sysfs/port.js').Sysfs} sysfs
+ * @param {string} gtPath
+ * @param {string} gt  Directory name, for a GT with neither kind of engine.
+ * @returns {Promise<string>}
  */
-function labelFor(roleName, gt) {
-    if (roleName === null) return gt;
-    if (roleName.includes('-mc')) return 'Media/Codec';
-    if (roleName.includes('-rc')) return 'Render';
-    return roleName;
+async function labelOf(sysfs, gtPath, gt) {
+    const engines = await sysfs.list(`${gtPath}/engines`);
+    if (engines.includes('rcs')) return 'Render';
+    if (engines.includes('vcs')) return 'Media/Codec';
+    return gt;
 }
 
 /**
@@ -48,7 +49,7 @@ async function findGts(sysfs) {
                 // data" for ever, and hide the warning that no GPU was found.
                 if (!(await sysfs.readInt(`${freqDir}/rp0_freq`) > 0)) continue;
                 gts.push({
-                    label: labelFor(await sysfs.readText(`${gtPath}/gtidle/name`), gt),
+                    label: await labelOf(sysfs, gtPath, gt),
                     devicePath,
                     freqDir,
                     idlePath: `${gtPath}/gtidle/idle_status`,

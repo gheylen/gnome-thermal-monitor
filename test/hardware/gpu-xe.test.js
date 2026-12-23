@@ -13,7 +13,7 @@ const DEVICE = '/sys/bus/pci/devices/0000:00:02.0';
 
 /** One GT's worth of sysfs: frequency nodes, idle state, throttle registers. */
 function gt(path, {
-    role = 'gt0-rc', act = 1500, cur = 1500, max = 2000, rp0 = 2000,
+    engines = ['rcs', 'bcs', 'ccs'], act = 1500, cur = 1500, max = 2000, rp0 = 2000,
     idle = 'gt-c0', status = 0, thermal = 0, prochot = 0, reasons = null,
 } = {}) {
     return {
@@ -23,7 +23,9 @@ function gt(path, {
         ...filesIn(`${path}/freq0/throttle`, reasons ?? {
             status, reason_thermal: thermal, reason_prochot: prochot,
         }),
-        ...filesIn(`${path}/gtidle`, {name: role, idle_status: idle}),
+        ...filesIn(`${path}/gtidle`, {name: 'guarded', idle_status: idle}),
+        ...Object.fromEntries(engines.map(engine =>
+            [`${path}/engines/${engine}/job_timeout_ms`, '5000'])),
     };
 }
 
@@ -47,26 +49,23 @@ test('no xe device means no components', async () => {
         'a device bound to another driver is not ours');
 });
 
-test('each GT becomes its own component, named after its engine role', async () => {
+test('each GT becomes its own component, named after the engines it has', async () => {
     const components = await driver.discover(machine({
-        ...gt(`${DEVICE}/tile0/gt0`, {role: 'gt0-rc'}),
-        ...gt(`${DEVICE}/tile0/gt1`, {role: 'gt1-mc'}),
+        ...gt(`${DEVICE}/tile0/gt0`),
+        ...gt(`${DEVICE}/tile0/gt1`, {engines: ['vcs', 'vecs']}),
+        ...gt(`${DEVICE}/tile0/gt3`, {engines: []}),
     }));
     assert.deepEqual(components.map(c => [c.id, c.title]), [
         ['gpu:xe:0', 'GPU — Render'],
         ['gpu:xe:1', 'GPU — Media/Codec'],
+        ['gpu:xe:2', 'GPU — gt3'],
     ]);
 });
 
-test('an unrecognised engine role is passed through rather than invented', async () => {
-    const [component] = await driver.discover(machine(gt(`${DEVICE}/tile0/gt0`, {role: 'gt0-xx'})));
-    assert.equal(component.title, 'GPU — gt0-xx');
-});
-
-test('a missing role node falls back to the GT directory name', async () => {
-    const files = gt(`${DEVICE}/tile0/gt3`);
-    delete files[`${DEVICE}/tile0/gt3/gtidle/name`];
-    assert.equal((await driver.discover(machine(files)))[0].title, 'GPU — gt3');
+test('a GT that also decodes video, as on Alchemist, is the render one', async () => {
+    const [component] = await driver.discover(
+        machine(gt(`${DEVICE}/tile0/gt0`, {engines: ['rcs', 'vcs', 'vecs']})));
+    assert.equal(component.title, 'GPU — Render');
 });
 
 test('a GT with no RP0 has no yardstick and is skipped', async () => {
@@ -77,12 +76,12 @@ test('a GT with no RP0 has no yardstick and is skipped', async () => {
 
 test('GTs across multiple tiles are all found, in natural order', async () => {
     const components = await driver.discover(machine({
-        ...gt(`${DEVICE}/tile0/gt0`, {role: 'a'}),
-        ...gt(`${DEVICE}/tile1/gt0`, {role: 'b'}),
-        ...gt(`${DEVICE}/tile10/gt0`, {role: 'c'}),
+        ...gt(`${DEVICE}/tile0/gt0`, {engines: []}),
+        ...gt(`${DEVICE}/tile2/gt4`, {engines: []}),
+        ...gt(`${DEVICE}/tile10/gt2`, {engines: []}),
     }));
     assert.deepEqual(components.map(c => c.title),
-        ['GPU — a', 'GPU — b', 'GPU — c']);
+        ['GPU — gt0', 'GPU — gt4', 'GPU — gt2']);
 });
 
 test('a reading carries the frequency shape and the throttle registers', async () => {
@@ -209,9 +208,9 @@ test('a runtime-suspended device is read without touching one guarded attribute'
         'parked, and the guard-free ceiling is still reported');
     assert.deepEqual([reading.throttled, reading.thermalReason, reading.prochot], [null, null, null]);
 
-    // Discovery reads gtidle/name and rp0_freq; neither is guarded. What must
-    // not appear is any attribute whose show function resumes the device.
-    const GUARDED = ['act_freq', 'cur_freq', 'max_freq', 'idle_status'];
+    // Discovery included: a discrete card is asleep most of the time. `name` takes
+    // `guard(xe_pm_runtime)` in `xe_gt_idle.c`, as 6.8 did not.
+    const GUARDED = ['act_freq', 'cur_freq', 'max_freq', 'idle_status', 'gtidle/name'];
     const touched = read.filter(path => GUARDED.some(name => path.endsWith(`/${name}`)));
     assert.deepEqual(touched, [], `these reads would have woken the GPU: ${touched}`);
 });

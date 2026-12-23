@@ -173,7 +173,7 @@ test('the trip point is offered to the other rules beside the temperature', asyn
     const component = await discoverOne(k10temp({temp1_input: '62000', temp1_crit: '95000'}));
     const reading = await component.read();
     assert.deepEqual([component.temperatureC(reading), component.throttlePointC(reading)], [62, 95]);
-    assert.deepEqual([component.temperatureC(null), component.throttlePointC(null)], [null, null]);
+    assert.equal(component.temperatureC(null), null);
 });
 
 // One k10temp device per CPU, and the first need not be the hot one.

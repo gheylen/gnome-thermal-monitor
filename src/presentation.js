@@ -43,27 +43,6 @@ const ALERT = new Set([Confidence.CONFIRMED, Confidence.HIGH]);
 const temperatureText = temperatureC => temperatureC !== null ? `${temperatureC}°C` : '?°C';
 
 /**
- * Cut `text` after `limit` characters and add an ellipsis. Counted in code
- * points, so the cut cannot split a surrogate pair.
- *
- * @param {string} text
- * @param {number} limit
- * @returns {string}
- */
-export function truncate(text, limit) {
-    const characters = [...text];
-    return characters.length > limit
-        ? `${characters.slice(0, limit).join('')}…`
-        : text;
-}
-
-/**
- * A heading does not wrap and can hold kernel text, such as xe's `gtidle/name`.
- * Too long a one would push the state label out of its row.
- */
-const MAX_TITLE_LENGTH = 40;
-
-/**
  * @param {import('./domain/confidence.js').Level} level
  * @returns {string}
  */
@@ -144,19 +123,6 @@ export const lingerNote = snapshot =>
     isLingering(snapshot) ? 'Throttled recently, none seen at the last check' : '';
 
 /**
- * The heading for one component's row. It is a single line, so whitespace inside
- * kernel text is collapsed.
- *
- * @param {string} title
- * @returns {string}
- */
-export function sectionTitle(title) {
-    const collapsed = (title ?? '').replace(/\s+/g, ' ').trim();
-    if (collapsed === '') return 'Unknown component';
-    return truncate(collapsed, MAX_TITLE_LENGTH);
-}
-
-/**
  * One component's popup row, as the parts the shell adapter lays out.
  *
  * `reading` is the rule's own headline, dropped where it would only repeat the
@@ -167,15 +133,14 @@ export function sectionTitle(title) {
  * @returns {{title: string, reading: string, state: string, detail: string, spoken: string}}
  */
 export function componentRow({title, level, summary, detail}) {
-    const heading = sectionTitle(title);
     const state = stateFor(level);
     const reading = summary === state ? '' : summary;
     return {
-        title: heading,
+        title,
         reading,
         state,
         detail,
-        spoken: `${heading}: ${[state, reading, detail].filter(Boolean).join(', ')}`,
+        spoken: `${title}: ${[state, reading, detail].filter(Boolean).join(', ')}`,
     };
 }
 
@@ -190,7 +155,7 @@ export function throttleNotification({components}) {
     return {
         title: 'Throttling detected',
         body: culprit
-            ? `${sectionTitle(culprit.title)}: ${culprit.detail || culprit.summary}`
+            ? `${culprit.title}: ${culprit.detail || culprit.summary}`
             : 'A component is throttling.',
     };
 }

@@ -6,8 +6,8 @@
 
 A GNOME Shell extension that tells you when your CPU or GPU is *actually*
 throttling. It reads what the hardware itself reports, instead of guessing from a
-temperature. That works on Intel. AMD hardware does not report it, so there the
-extension warns by temperature.
+temperature. That works on Intel. On AMD it warns by temperature, and by the thermal
+limits that a Radeon GPU reports.
 
 <img src="assets/screenshot.png" width="400" alt="The panel shows a red pill reading 95°C (2). The popup lists the CPU as Throttled, with two of eight cores throttled since the last check, and two GPU engines and the NPU as Idle.">
 
@@ -45,8 +45,8 @@ for the details of each component.
 Parts you do not have are left out. *Experimental* means written from the kernel
 source and not yet tried on the hardware; a
 [report](https://github.com/gheylen/gnome-thermal-monitor/issues/new/choose) is
-very welcome. NVIDIA is not supported, because its driver publishes nothing that
-can be read without running another program.
+very welcome. NVIDIA is not supported: its driver publishes nothing that can be
+read without running another program.
 
 The extension needs no root access, runs no other programs, and uses no network.
 

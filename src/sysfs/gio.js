@@ -18,19 +18,16 @@ Gio._promisify(Gio.FileEnumerator.prototype, 'close_async');
 
 const BATCH = 100;
 
-// Strict: a lenient decoder would turn bytes that are not text into a string.
-const decoder = new TextDecoder('utf-8', {fatal: true});
-
 /**
  * @param {Gio.Cancellable} cancellable  Ends every read in flight. A cancelled read
  *   answers like a missing file, so ask the cancellable before believing one.
  * @returns {import('./port.js').Sysfs}
  */
 export function createSysfs(cancellable) {
-    async function readText(path) {
+    async function readBytes(path) {
         try {
             const [bytes] = await Gio.File.new_for_path(path).load_contents_async(cancellable);
-            return decoder.decode(bytes).trim();
+            return bytes;
         } catch {
             return null;
         }
@@ -65,5 +62,5 @@ export function createSysfs(cancellable) {
         }
     }
 
-    return makeSysfs({readText, list, driverOf});
+    return makeSysfs({readBytes, list, driverOf});
 }

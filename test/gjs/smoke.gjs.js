@@ -26,7 +26,7 @@ import {Monitor} from '../../src/domain/monitor.js';
 import {NO_THRESHOLDS, Thresholds} from '../../src/domain/thresholds.js';
 import {CATEGORY_WARNINGS, DRIVERS} from '../../src/hardware/index.js';
 import {
-    componentRow, panelAccessibleName, panelLabel, sectionTitle, throttleNotification,
+    componentRow, panelAccessibleName, panelLabel, throttleNotification,
 } from '../../src/presentation.js';
 import {createSysfs} from '../../src/sysfs/gio.js';
 import {poll} from '../helpers/poll.js';
@@ -62,8 +62,6 @@ if (discovery !== null) {
     equal('component ids are unique', new Set(ids).size, ids.length);
     check('component ids are shaped <category>:<driver>[:<index>]',
         ids.every(id => /^[a-z]+:[a-z0-9]+(:\d+)?$/.test(id)), ids.join(', '));
-    check('every component has a title that renders',
-        components.every(component => sectionTitle(component.title).length > 0));
 
     // ── A poll, end to end ─────────────────────────────────────────────────
 

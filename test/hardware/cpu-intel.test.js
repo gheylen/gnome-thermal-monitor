@@ -69,7 +69,6 @@ test('the trip point is offered as a projection, beside the temperature', async 
     const reading = await component.read();
     assert.equal(component.temperatureC(reading), 84);
     assert.equal(component.throttlePointC(reading), 105);
-    assert.equal(component.throttlePointC(null), null, 'and survives a failed read');
 });
 
 test('the throttle point is read from the package channel', async () => {
@@ -138,6 +137,7 @@ test('a discovered CPU has a stable identity and offers its temperature', async 
     assert.equal(component.id, 'cpu:intel');
     assert.equal(component.title, 'CPU');
     assert.equal(component.temperatureC(await component.read()), 55);
+    assert.equal(component.temperatureC(null), null, 'and survives a failed read');
 });
 
 test('both counters are read per CPU, in CPU order', async () => {

@@ -239,7 +239,12 @@ class ThermalIndicator extends PanelMenu.Button {
         if (this._pollTimer !== null) GLib.source_remove(this._pollTimer);
         this._pollTimer = GLib.timeout_add_seconds(
             GLib.PRIORITY_DEFAULT, intervalSeconds,
-            () => { this._refresh(); return GLib.SOURCE_CONTINUE; });
+            () => {
+                // No answer in a whole interval: show that, not the last value.
+                if (this._polling) this._monitor.stopWaiting();
+                else this._refresh();
+                return GLib.SOURCE_CONTINUE;
+            });
     }
 
     /** @returns {Thresholds} */

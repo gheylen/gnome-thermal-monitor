@@ -8,7 +8,7 @@ EXT_DIR := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
 SOURCES := src/ schemas/ icons/ extension.js prefs.js stylesheet.css metadata.json LICENSE
 
 .DEFAULT_GOAL := check
-.PHONY: all help check lint test test-gjs test-prefs test-shell schema pack pins mutate verify-pins \
+.PHONY: all help check lint test test-gjs test-prefs test-shell test-matrix schema pack pins mutate verify-pins \
 	install uninstall clean
 
 all: pack
@@ -53,7 +53,7 @@ test-gjs:
 # libadwaita's typelib, and a display; on a GNOME desktop all three are already
 # there.  Elsewhere: `xvfb-run -a make test-prefs`.
 test-prefs: schema
-	GI_TYPELIB_PATH="$${GI_TYPELIB_PATH}:/usr/lib/gnome-shell/girepository-1.0" \
+	GI_TYPELIB_PATH="$${GI_TYPELIB_PATH}:/usr/lib/gnome-shell/girepository-1.0:/usr/lib64/gnome-shell/girepository-1.0" \
 		gjs -m test/prefs/preferences.gjs.js
 
 ## test-shell Drive extension.js in a real, headless GNOME Shell (needs GNOME; no display).
@@ -63,6 +63,10 @@ test-prefs: schema
 # screenshot of every state in dist/shell/.
 test-shell:
 	sh test/shell/run.sh
+
+## test-matrix Run every GNOME suite on each version in metadata.json (needs podman or docker).
+test-matrix:
+	sh test/shell/matrix.sh
 
 ## schema   Compile and validate the GSettings schema.
 schema:

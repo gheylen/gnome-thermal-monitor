@@ -238,20 +238,14 @@
   },
   {
     "file": "src/presentation.js",
-    "from": "        body: culprit\n            ? `${sectionTitle(culprit.title)}: ${culprit.detail || culprit.summary}`",
-    "to": "        body: culprit\n            ? `${culprit.title}: ${culprit.detail || culprit.summary}`",
-    "describes": "Notification: an unbounded kernel string in the body"
-  },
-  {
-    "file": "src/presentation.js",
     "from": "    const culprit = (components ?? []).find(component => isThrottling(component.level));",
     "to": "    const culprit = (components ?? [])[0];",
     "describes": "Notification: the first component named rather than the throttling one"
   },
   {
     "file": "src/presentation.js",
-    "from": "            ? `${sectionTitle(culprit.title)}: ${culprit.detail || culprit.summary}`",
-    "to": "            ? `${sectionTitle(culprit.title)}: ${culprit.detail}`",
+    "from": "            ? `${culprit.title}: ${culprit.detail || culprit.summary}`",
+    "to": "            ? `${culprit.title}: ${culprit.detail}`",
     "describes": "Notification: a component with no detail line reported as empty"
   },
   {
@@ -364,8 +358,8 @@
   },
   {
     "file": "src/hardware/gpu-xe.js",
-    "from": "roleName.includes('-mc')",
-    "to": "roleName.includes('-zz')",
+    "from": "includes('vcs')",
+    "to": "includes('rcs')",
     "describes": "Xe: media engine mislabelled"
   },
   {
@@ -507,30 +501,6 @@
     "describes": "Port: leading-zero names compare equal again"
   },
   {
-    "file": "src/presentation.js",
-    "from": "return truncate(collapsed, MAX_TITLE_LENGTH);",
-    "to": "return collapsed;",
-    "describes": "Presentation: section heading no longer bounded"
-  },
-  {
-    "file": "src/presentation.js",
-    "from": "if (collapsed === '') return 'Unknown component';",
-    "to": "",
-    "describes": "Presentation: empty heading no longer named"
-  },
-  {
-    "file": "src/presentation.js",
-    "from": "characters.length > limit",
-    "to": "false",
-    "describes": "Text: truncation disabled"
-  },
-  {
-    "file": "src/presentation.js",
-    "from": "const characters = [...text];",
-    "to": "const characters = text.split(\"\");",
-    "describes": "Text: truncation counts UTF-16 units again"
-  },
-  {
     "file": "src/domain/cpu.js",
     "from": "return current.some((episodes, i) => advanced(episodes, previous[i]));",
     "to": "return current.some((episodes, i) => advanced(episodes, previous[0]));",
@@ -601,12 +571,6 @@
     "from": "            currentMhz: 0,\n            maxMhz: null,",
     "to": "            currentMhz: null,\n            maxMhz: null,",
     "describes": "Xe: a suspended device reports no frequency at all"
-  },
-  {
-    "file": "src/presentation.js",
-    "from": "const collapsed = (title ?? '').replace(/\\s+/g, ' ').trim();",
-    "to": "const collapsed = (title ?? '').trim();",
-    "describes": "Presentation: internal whitespace survives into a one-line heading"
   },
   {
     "file": "src/domain/gpu.js",
@@ -832,7 +796,7 @@
   },
   {
     "file": "src/hardware/cpu-intel.js",
-    "from": "            throttlePointC: reading => reading?.throttlePointC ?? null,",
+    "from": "            throttlePointC: reading => reading.throttlePointC,",
     "to": "            throttlePointC: () => null,",
     "describes": "Intel CPU: the trip point is not offered to the other rules"
   },
@@ -891,25 +855,23 @@
     "describes": "Lint: shipped code is parsed at a level the oldest shell cannot"
   },
   {
-    "file": "src/sysfs/gio.js",
-    "suite": "gjs",
-    "from": "        return decoder.decode(bytes).trim();",
-    "to": "        return decoder.decode(bytes);",
-    "describes": "Gio: contents are not trimmed"
+    "file": "src/sysfs/port.js",
+    "from": "decoder.decode(bytes).trim()",
+    "to": "decoder.decode(bytes)",
+    "describes": "Port: contents are not trimmed"
+  },
+  {
+    "file": "src/sysfs/port.js",
+    "from": "new TextDecoder('utf-8', {fatal: true})",
+    "to": "new TextDecoder()",
+    "describes": "Port: a file that is not UTF-8 comes back as replacement characters"
   },
   {
     "file": "src/sysfs/gio.js",
     "suite": "gjs",
-    "from": "const decoder = new TextDecoder('utf-8', {fatal: true});",
-    "to": "const decoder = new TextDecoder();",
-    "describes": "Gio: a file that is not UTF-8 comes back as replacement characters"
-  },
-  {
-    "file": "src/sysfs/gio.js",
-    "suite": "gjs",
-    "from": "            return decoder.decode(bytes).trim();\n        } catch {\n            return null;",
-    "to": "            return decoder.decode(bytes).trim();\n        } catch {\n            return '';",
-    "describes": "Gio: an unreadable file is an empty string rather than missing data"
+    "from": "            return bytes;\n        } catch {\n            return null;",
+    "to": "            return bytes;\n        } catch {\n            return new Uint8Array();",
+    "describes": "Gio: an unreadable file is an empty one rather than missing data"
   },
   {
     "file": "src/sysfs/gio.js",
@@ -974,8 +936,8 @@
   },
   {
     "file": "src/domain/gpu-temperature.js",
-    "from": "[unjudged, ...clauses, clock]",
-    "to": "[unjudged, ...clauses]",
+    "from": "...clauses, clock].filter",
+    "to": "...clauses].filter",
     "describes": "GPU temperature: the clock is never shown"
   },
   {
@@ -1178,8 +1140,8 @@
   },
   {
     "file": "src/domain/monitor.js",
-    "from": "return await component.read();",
-    "to": "return component.read();",
+    "from": "                .catch(error => {\n                    this.#onError(id, error);\n                    return null;\n                })\n",
+    "to": "",
     "describes": "Monitor: a rejecting component takes the others with it"
   },
   {
@@ -1195,5 +1157,71 @@
     "to": "load_contents_async(null)",
     "describes": "Gio: a read that cannot be cancelled",
     "suite": "gjs"
+  },
+  {
+    "file": "src/hardware/gpu-xe.js",
+    "from": "await sysfs.list(`${gtPath}/engines`)",
+    "to": "[await sysfs.readText(`${gtPath}/gtidle/name`)]",
+    "describes": "Xe: a sleeping card woken to learn its name"
+  },
+  {
+    "file": "src/domain/monitor.js",
+    "from": "Promise.race([this.#readingOf(component), deadline])",
+    "to": "this.#readingOf(component)",
+    "describes": "Monitor: a hanging driver stops the others"
+  },
+  {
+    "file": "src/domain/monitor.js",
+    "from": "if (!this.#pending.has(id))",
+    "to": "if (true)",
+    "describes": "Monitor: a hanging driver is asked again at every poll"
+  },
+  {
+    "file": "src/hardware/gpu-amd.js",
+    "from": "if (status === 0xffffffff) return null;",
+    "to": "",
+    "describes": "AMD GPU: a table the driver never filled in reads as a limit"
+  },
+  {
+    "file": "src/hardware/gpu-amd.js",
+    "from": "'1.3': 112",
+    "to": "'1.3': 108",
+    "describes": "AMD GPU: the throttle status read from the wrong place"
+  },
+  {
+    "file": "src/hardware/gpu-amd.js",
+    "from": "offset + 4, true",
+    "to": "offset, true",
+    "describes": "AMD GPU: a power limit read as heat"
+  },
+  {
+    "file": "src/hardware/gpu-amd.js",
+    "from": "mask: 0b1001}",
+    "to": "mask: 0b11001}",
+    "describes": "AMD GPU: the stuck hotspot flag counts"
+  },
+  {
+    "file": "src/hardware/gpu-amd.js",
+    "from": "metrics.length < offset + 8",
+    "to": "false",
+    "describes": "AMD GPU: a short table is read past its end"
+  },
+  {
+    "file": "src/domain/gpu-temperature.js",
+    "from": "worstOf([level, Confidence.HIGH])",
+    "to": "Confidence.CONFIRMED",
+    "describes": "AMD GPU: an untested limit claimed as proof"
+  },
+  {
+    "file": "src/domain/gpu-temperature.js",
+    "from": "[limit, unjudged,",
+    "to": "[unjudged,",
+    "describes": "AMD GPU: the limit is not named"
+  },
+  {
+    "file": "src/domain/monitor.js",
+    "from": "readings[i] ?? previous.get(id)",
+    "to": "readings[i]",
+    "describes": "Monitor: a missed reading hides the throttle after it"
   }
 ]

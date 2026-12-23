@@ -30,10 +30,11 @@ tools/                      build-time checks and the mutation suite; never ship
 ```bash
 npm ci            # dev dependencies (ESLint and its parser; nothing ships)
 make check        # the offline gate: lint, test, test-gjs, pins, schema, pack
-make test         # Node tests only — fast, no GJS needed
+make test         # Node tests only, and full coverage of src/ — fast, no GJS needed
 make test-gjs     # the Gio sysfs adapter, under a real GJS runtime
 make test-prefs   # prefs.js against real libadwaita (needs GNOME + a display)
 make test-shell   # extension.js in a headless GNOME Shell (needs GNOME)
+make test-matrix  # every GNOME suite on each supported version (needs podman or docker)
 make install      # symlink into ~/.local/share/gnome-shell/extensions
 make mutate       # break the code on purpose; every mutant must fail a test
 make verify-pins  # resolve every pinned Action SHA upstream (needs network)
@@ -168,8 +169,8 @@ buses, isolated from the session it is started from. `test/shell/probe/` runs
 inside it, drives the real extension and saves a screenshot of every state in
 `dist/shell/`. **Run it after any change to `extension.js` or `stylesheet.css`, and
 look at the pictures**: a wrong colour or a clipped row throws no error. It runs
-the installed shell only, so check any new St, Clutter or `js/ui/` API against the
-source of the oldest version in `metadata.json`.
+the installed shell only: `make test-matrix` runs it, and the other GNOME suites, on
+every version in `metadata.json`.
 
 The Gio adapter is the only module Node cannot reach; its test lives in
 `test/gjs/` and runs under `gjs`. `test/gjs/stack.gjs.js` runs the pure layers
@@ -194,7 +195,7 @@ published extensions.gnome.org version cannot be taken back, and the release
 notes are the only thing a user reads before upgrading.
 
 A green gate is not a reason to tag. `make check` never loads `extension.js` and
-never sees hardware: run `make test-shell` and the pass in
+never sees hardware: run `make test-matrix`, `make mutate` and the pass in
 [`docs/HARDWARE-CHECK.md`](docs/HARDWARE-CHECK.md) first.
 
 ## What this project will not do

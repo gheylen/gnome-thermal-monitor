@@ -38,10 +38,9 @@ export const LINGER_MS = 30_000;
  * @property {(reading: object|null) => number|null} [temperatureC]
  *   Optional projection.  A component that measures the CPU package offers it
  *   here; the first non-null wins and becomes `Context.packageTempC`.
- * @property {(reading: object|null) => number|null} [throttlePointC]
- *   Optional projection, only consulted on the component that won above.  The
- *   temperature and the trip point are only comparable when they describe the
- *   same sensor.
+ * @property {(reading: object) => number|null} [throttlePointC]
+ *   Optional projection, only consulted on the component that won above, whose
+ *   reading is therefore not null: the two numbers describe one sensor.
  *
  * @typedef {object} Snapshot
  * @property {import('./confidence.js').Level} level  Worst level, linger applied.
@@ -70,6 +69,8 @@ export class Monitor {
     #previousLevel = null;
     #lastPoll = null;
     #throttledAtMs = null;
+    #pending = new Map();
+    #stopWaiting;
     #now;
     #onError;
 
@@ -103,14 +104,39 @@ export class Monitor {
      * @returns {Promise<(object|null)[]>} In the order of `components`.
      */
     read() {
-        return Promise.all(this.#components.map(async component => {
-            try {
-                return await component.read();
-            } catch (error) {
-                this.#onError(component.id, error);
-                return null;
-            }
-        }));
+        const deadline = new Promise(resolve => {
+            this.#stopWaiting = () => resolve(null);
+        });
+        return Promise.all(this.#components.map(component =>
+            Promise.race([this.#readingOf(component), deadline])));
+    }
+
+    /**
+     * End the `read()` that is under way. A component that has not answered has no data
+     * this time: an old value must not pass for a new one.
+     */
+    stopWaiting() {
+        this.#stopWaiting();
+    }
+
+    /**
+     * A driver that hangs keeps a thread for as long as it does, so a read that is
+     * still under way is waited for again and not repeated.
+     *
+     * @param {Component} component
+     * @returns {Promise<object|null>}
+     */
+    #readingOf(component) {
+        const {id} = component;
+        if (!this.#pending.has(id))
+            this.#pending.set(id, Promise.resolve()
+                .then(() => component.read())
+                .catch(error => {
+                    this.#onError(id, error);
+                    return null;
+                })
+                .finally(() => this.#pending.delete(id)));
+        return this.#pending.get(id);
     }
 
     /**
@@ -123,9 +149,10 @@ export class Monitor {
     update(readings, thresholds) {
         const previous = this.#previous;
 
-        // Every rule sees the previous readings, not the ones just stored.
-        this.#previous = new Map(this.#components.map((component, i) =>
-            [component.id, readings[i]]));
+        // Every rule sees the previous readings, not the ones just stored. A missed one
+        // keeps the last, so that a counter that moved meanwhile is still noticed.
+        this.#previous = new Map(this.#components.map(({id}, i) =>
+            [id, readings[i] ?? previous.get(id)]));
         this.#lastPoll = {readings, previous};
 
         const assessed = this.#assessAll(readings, previous, thresholds, this.#onError);

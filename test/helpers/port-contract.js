@@ -13,10 +13,6 @@
 // held to them: `test/sysfs/contract.test.js` runs them against
 // `fakeSysfs` under Node, and `test/gjs/sysfs-gio.gjs.js` materialises the same
 // tree on disk and runs them against `createSysfs()`.
-//
-// Anything a case cannot express in both — a file that is not valid UTF-8, for
-// instance, which an in-memory map of strings cannot hold — stays in the GJS
-// test as a case about the real adapter alone.
 
 /** The tree, as paths relative to a root each implementation supplies. */
 export const FILES = Object.freeze({
@@ -30,6 +26,7 @@ export const FILES = Object.freeze({
     'device/negative': '-40\n',
     'device/padded': '  42  \n',
     'device/huge': '9'.repeat(30),
+    'device/binary': new Uint8Array([0x41, 0xff, 0x42]),
     // Natural ordering is a guarantee of the port, and the only place several
     // adapters index into a listing across polls.
     'cpu/cpu10/value': '10',
@@ -60,9 +57,22 @@ export function contractCases(root) {
         text('readText trims both ends', 'device/padded', '42'),
         text('readText on an empty file is an empty string, not null',
             'device/blank', ''),
+        text('readText refuses bytes that are not UTF-8', 'device/binary', null),
         text('readText on a missing path is null', 'device/absent', null),
         text('readText on a directory is null rather than a throw', 'device', null),
         text('readText on the root itself is null', '', null),
+
+        // ── readBytes ──────────────────────────────────────────────────────
+        {
+            name: 'readBytes returns contents as they are',
+            run: async sysfs => [...await sysfs.readBytes(at('device/binary'))],
+            expected: [0x41, 0xff, 0x42],
+        },
+        {
+            name: 'readBytes on a missing path is null',
+            run: sysfs => sysfs.readBytes(at('device/absent')),
+            expected: null,
+        },
 
         // ── readInt ────────────────────────────────────────────────────────
         int('readInt parses a sysfs integer', 'device/temp1_input', 55000),
@@ -128,9 +138,9 @@ export function contractCases(root) {
         // ── The port object itself ─────────────────────────────────────────
         {name: 'the port is frozen', run: sysfs => Object.isFrozen(sysfs), expected: true},
         {
-            name: 'the port offers exactly the four operations',
+            name: 'the port offers exactly the five operations',
             run: sysfs => Object.keys(sysfs).sort().join(','),
-            expected: 'driverOf,list,readInt,readText',
+            expected: 'driverOf,list,readBytes,readInt,readText',
         },
     ];
 }

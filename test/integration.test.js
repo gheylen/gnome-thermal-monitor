@@ -43,7 +43,7 @@ const XE_REASONS = {
     reason_prochot: 0, reason_ratl: 0, reason_vr_thermalert: 0, reason_vr_tdc: 0,
 };
 
-function laptop() {
+function laptop({onRead} = {}) {
     const files = {
         ...filesIn('/sys/class/hwmon/hwmon4', {
             name: 'coretemp',
@@ -63,12 +63,14 @@ function laptop() {
             {act_freq: 1900, cur_freq: 1900, max_freq: 2050, rp0_freq: 2050}),
         ...filesIn(`${GPU}/tile0/gt0/freq0/throttle`,
             XE_REASONS),
-        ...filesIn(`${GPU}/tile0/gt0/gtidle`, {name: 'gt0-rc', idle_status: 'gt-c0'}),
+        ...filesIn(`${GPU}/tile0/gt0/gtidle`, {idle_status: 'gt-c0'}),
+        [`${GPU}/tile0/gt0/engines/rcs/job_timeout_ms`]: '5000',
         ...filesIn(`${GPU}/tile0/gt1/freq0`,
             {act_freq: 0, cur_freq: 700, max_freq: 1200, rp0_freq: 1200}),
         ...filesIn(`${GPU}/tile0/gt1/freq0/throttle`,
             XE_REASONS),
-        ...filesIn(`${GPU}/tile0/gt1/gtidle`, {name: 'gt1-mc', idle_status: 'gt-c6'}),
+        ...filesIn(`${GPU}/tile0/gt1/gtidle`, {idle_status: 'gt-c6'}),
+        [`${GPU}/tile0/gt1/engines/vcs/job_timeout_ms`]: '5000',
         ...filesIn('/sys/class/accel/accel0/device', {
             npu_current_frequency_mhz: 950,
             npu_max_frequency_mhz: 1950,
@@ -86,7 +88,8 @@ function laptop() {
     };
 
     // A port whose reads always go back to the live map.
-    const live = fakeSysfs({files, links: {[`${GPU}/driver`]: '../../../bus/pci/drivers/xe'}});
+    const live = fakeSysfs({
+        files, onRead, links: {[`${GPU}/driver`]: '../../../bus/pci/drivers/xe'}});
     const sysfs = {...live, readText: path => live.readText(path)};
 
     return {
@@ -292,6 +295,26 @@ test('a runtime-suspended GPU reads as idle rather than being woken up', async (
         ['GPU — Render', 'Idle', '0 / 2050 MHz'],
         'answered from the PM core, with the guard-free ceiling still reported');
     assert.equal(popup(asleep)[2][1], 'Idle', 'and the media tile too');
+});
+
+test('a poll reads no more than it needs, and hardly anything of a sleeping GPU', async () => {
+    const read = [];
+    const machine = laptop({onRead: path => read.push(path)});
+    const {monitor} = await boot(machine.sysfs);
+
+    read.length = 0;
+    await poll(monitor, THRESHOLDS);
+    assert.ok(read.length <= 47, `${read.length} files: is each one worth it on battery?`);
+    assert.equal(new Set(read.filter(path => !path.endsWith('/runtime_status'))).size,
+        read.filter(path => !path.endsWith('/runtime_status')).length, 'and none of them twice');
+
+    machine.runtimeStatus('suspended');
+    read.length = 0;
+    await poll(monitor, THRESHOLDS);
+    assert.deepEqual(read.filter(path => path.startsWith(GPU)).sort(), [
+        `${GPU}/power/runtime_status`, `${GPU}/power/runtime_status`,
+        `${GPU}/tile0/gt0/freq0/rp0_freq`, `${GPU}/tile0/gt1/freq0/rp0_freq`,
+    ]);
 });
 
 test('an advancing thermal (TCC) counter is CONFIRMED, counted, and lingers', async () => {

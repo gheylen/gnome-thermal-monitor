@@ -19,7 +19,7 @@ extension — and enable it:
 gnome-extensions enable thermal-throttle-monitor@gheylen.github.io
 ```
 
-Requires Node 22 or later. `make test-gjs` and `make schema` additionally need
+Requires Node 22.8 or later. `make test-gjs` and `make schema` additionally need
 `gjs` and `glib-compile-schemas`, and `make pack` needs `zip` and `unzip`
 (Debian/Ubuntu: `gjs libglib2.0-bin zip unzip`).
 
@@ -38,6 +38,7 @@ terminal, so run them when you touch what they cover:
 
 ```bash
 make test-shell  # changed extension.js or the stylesheet; needs GNOME Shell
+make test-matrix # the same on every supported GNOME version; needs podman or docker
 make test-prefs  # changed prefs.js; needs GNOME and a display
 make mutate      # changed a rule; takes a few minutes
 make verify-pins # changed a GitHub Action; needs network
@@ -199,14 +200,14 @@ version, so every GNOME release needs a change here:
 
 1. Add the version to `shell-version` in `metadata.json`, and to the badge and the
    tested versions in the README.
-2. On that version, run `make test-shell` and `make test-prefs`, and look at the
+2. Run `make test-matrix`. On that version, also run `make test-shell` and look at the
    screenshots.
 3. Release a new version.
 
 ## Releasing
 
-1. On a machine with the hardware, make the pass in
-   [docs/HARDWARE-CHECK.md](docs/HARDWARE-CHECK.md).
+1. Run `make mutate` and `make test-matrix`. On a machine with the hardware, make the
+   pass in [docs/HARDWARE-CHECK.md](docs/HARDWARE-CHECK.md).
 2. Set the integer `version` in `metadata.json`, the single source of truth.
 3. Replace that version's `— unreleased` heading in `CHANGELOG.md` with the date.
 4. Push a matching tag: `git tag v1 && git push origin v1`.
