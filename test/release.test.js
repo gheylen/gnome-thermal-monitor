@@ -80,6 +80,6 @@ test('no session-modes are declared, so the extension stops at the lock screen',
     // extension when the session mode becomes "unlock-dialog" — which runs
     // disable(), destroys the indicator and clears both timers. Declaring
     // "unlock-dialog" here would keep the poll timer running behind a lock
-    // screen, for a panel that is not on screen. See BACKLOG.md.
+    // screen, for a panel that is not on screen. See docs/DECISIONS.md.
     assert.equal(metadata['session-modes'], undefined);
 });

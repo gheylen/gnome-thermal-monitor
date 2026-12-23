@@ -18,7 +18,7 @@ import {test} from 'node:test';
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const makefile = read('Makefile');
 const DOCS = ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'docs/ARCHITECTURE.md',
-    'docs/HARDWARE-CHECK.md', 'docs/HOW-IT-DECIDES.md', 'BACKLOG.md', 'SECURITY.md',
+    'docs/HARDWARE-CHECK.md', 'docs/HOW-IT-DECIDES.md', 'docs/DECISIONS.md', 'SECURITY.md',
     '.github/pull_request_template.md'];
 
 /**

@@ -8,9 +8,10 @@ read from kernel hardware counters rather than inferred from temperature.
 Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) first — it is short, and the
 layering it describes is enforced by the linter, so working against it will fail
 CI. [`docs/HOW-IT-DECIDES.md`](docs/HOW-IT-DECIDES.md) says which counters are read
-and what they prove. [`BACKLOG.md`](BACKLOG.md) has two headings: what is worth
-doing, and what was decided against. Check whether an idea is already there before
-starting it.
+and what they prove. [`docs/DECISIONS.md`](docs/DECISIONS.md) says what was decided
+against, and why; work still to do is in the
+[issues](https://github.com/gheylen/gnome-thermal-monitor/issues). Check whether an
+idea is already in either before starting it.
 
 ```
 extension.js  prefs.js      GNOME Shell adapters (St, GLib, GSettings)
